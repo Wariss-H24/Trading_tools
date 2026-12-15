@@ -37,9 +37,37 @@ def main():
     parser.add_argument("--cost",    type=float, default=0.02, help="Commission %% (ex: 0.02)")
     parser.add_argument("--refresh", action="store_true", help="Forcer re-téléchargement")
     parser.add_argument("--no-null", action="store_true", help="Désactiver test nul")
+    parser.add_argument("--min-score", type=int, default=None,
+                        help="Score minimum pour entrer (75-95, défaut 80)")
+    parser.add_argument("--min-consensus", type=int, default=None,
+                        help="Stratégies d'accord minimum (3-4, défaut 3)")
+    parser.add_argument("--disable", default="",
+                        help="Stratégies à ignorer, séparées par des virgules "
+                             "(trend_pullback,breakout_retest,multi_timeframe,p2dro)")
     args = parser.parse_args()
 
     cost_pct = args.cost / 100.0
+
+    # Réglages du consensus (mêmes règles que Paramètres → Stratégies)
+    from app.analysis.strategies import config as strat_config
+    cfg_data: dict = {}
+    if args.min_score is not None:
+        cfg_data["min_score"] = args.min_score
+    if args.min_consensus is not None:
+        cfg_data["min_consensus"] = args.min_consensus
+    disabled = [k.strip() for k in args.disable.split(",") if k.strip()]
+    if disabled:
+        cfg_data["enabled"] = {k: False for k in disabled}
+    try:
+        cfg = strat_config.from_dict(cfg_data)
+    except ValueError as e:
+        logger.error(f"Réglages invalides : {e}")
+        sys.exit(1)
+    strat_config.set_config(cfg)
+    logger.info(
+        f"Stratégies : consensus ≥ {cfg.min_consensus}, score ≥ {cfg.min_score}, "
+        f"ignorées={disabled or 'aucune'}"
+    )
 
     logger.info(f"Backtest : symbol={args.symbol}  days={args.days}  cost={args.cost}%")
 

@@ -7,7 +7,7 @@ import asyncio
 import logging
 import time
 
-from fastapi import FastAPI
+from fastapi import Body, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.candle_store import TIMEFRAMES
@@ -340,6 +340,30 @@ async def set_base_amount(amount: float):
 @app.get("/settings/amount")
 async def get_base_amount():
     return {"base_amount": live_state.base_amount}
+
+
+@app.get("/settings/strategies")
+async def get_strategy_settings():
+    from app.analysis.strategies import config as strat_config
+    return strat_config.get_config().to_dict()
+
+
+@app.post("/settings/strategies")
+async def set_strategy_settings(payload: dict = Body(...)):
+    """Met à jour le consensus des stratégies (valeurs bornées côté serveur)."""
+    from app.analysis.strategies import config as strat_config
+    global _last_analysis_at
+    try:
+        cfg = strat_config.from_dict(payload)
+    except (ValueError, TypeError) as e:
+        raise HTTPException(status_code=422, detail=str(e))
+    strat_config.set_config(cfg)
+    _last_analysis_at = 0.0   # ré-analyse au prochain tick avec les nouveaux réglages
+    logger.info(
+        f"Stratégies : consensus ≥ {cfg.min_consensus}, score ≥ {cfg.min_score}, "
+        f"strict={cfg.strict}, activées={[k for k, v in cfg.enabled.items() if v]}"
+    )
+    return {"status": "ok", "config": cfg.to_dict()}
 
 
 @app.post("/settings/symbol")

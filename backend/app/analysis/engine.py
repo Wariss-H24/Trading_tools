@@ -31,6 +31,7 @@ from app.analysis.pending_order import PendingOrder, compute_pending_orders
 from app.analysis.position_manager import PositionPlan, compute_position
 from app.analysis.signal_lock import SignalLockManager, signal_lock
 from app.analysis.strategies.scorer import ScorerResult, run_all as run_strategies
+from app.analysis.strategies.config import get_config as get_strategy_config
 from app.assets import get_asset
 from app.candle_store import TIMEFRAMES, candle_store
 from app.tick_store import tick_store
@@ -660,6 +661,18 @@ def analyze(symbol: str = "R_50", base_amount: float = 100.0) -> Optional[MTFRes
                 result.signal      = strat.final_direction
                 result.signal_label= f"{strat.final_label} — stratégies"
                 result.confidence  = strat.final_score
+        elif get_strategy_config().strict and result.signal in ("BUY", "SELL"):
+            # ── GARDE 3b : mode strict ──
+            # Consensus ou score minimum non atteint → le vote brut des TF
+            # ne suffit pas à produire un signal.
+            result.signal       = "NEUTRAL"
+            result.signal_label = "Consensus des stratégies insuffisant"
+            result.confidence   = min(result.confidence, strat.final_score)
+
+    if (result.strategies is None and get_strategy_config().strict
+            and result.signal in ("BUY", "SELL")):
+        result.signal       = "NEUTRAL"
+        result.signal_label = "Stratégies non évaluées (données M15 insuffisantes)"
 
     # ÉTAPE 4 : Confirmation structurelle (N bougies consécutives)
     # ── GARDE 4 : Confirmation obligatoire pour verrouiller ──

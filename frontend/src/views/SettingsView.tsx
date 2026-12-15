@@ -1,11 +1,15 @@
 /**
- * Paramètres : apparence, marché & risque, graphiques, notifications & son,
+ * Paramètres : apparence, marché & risque, stratégies, graphiques, notifications & son,
  * sauvegarde (export / import / réinitialisation), état du système.
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { useMarketStore } from '../store/marketStore'
-import { useSettings, DEFAULT_SETTINGS, type ChartPrefs, type PersistedSettings } from '../store/settingsStore'
+import {
+  useSettings, DEFAULT_SETTINGS, STRATEGY_KEYS, STRATEGY_LIMITS,
+  type ChartPrefs, type PersistedSettings, type StrategyKey,
+} from '../store/settingsStore'
+import { useStrategySyncStatus } from '../hooks/useStrategySync'
 import { AssetSelector } from '../components/AssetSelector'
 import { CapitalSettings } from '../components/CapitalSettings'
 import { playBeep } from '../hooks/useNotifications'
@@ -71,6 +75,108 @@ const CHART_ITEMS: { key: keyof ChartPrefs; label: string; hint: string }[] = [
   { key: 'tradeLevels',       label: 'Niveaux de trade',               hint: "Entrée, Take Profit et Stop Loss du plan en cours" },
   { key: 'fvg',               label: 'Fair Value Gaps (M15)',          hint: 'Zones de déséquilibre non comblées' },
 ]
+
+const STRATEGY_INFO: Record<StrategyKey, { label: string; hint: string }> = {
+  trend_pullback:  { label: 'Trend + Pullback',   hint: 'Entrée sur repli dans une tendance M15 établie (active dès 80/100)' },
+  breakout_retest: { label: 'Breakout + Retest',  hint: 'Cassure d’un niveau puis retest (active dès 85/100)' },
+  multi_timeframe: { label: 'Multi-TF H1/M15/M5', hint: 'Alignement H1 → M15 → déclencheur M5 (active dès 70/100)' },
+  p2dro:           { label: 'P2dro',              hint: 'Pin bar + ligne de tendance + divergence RSI (active dès 75/100)' },
+}
+const WEIGHTS = [0.5, 1, 1.5, 2, 3]
+
+function SyncBadge() {
+  const { status, error } = useStrategySyncStatus()
+  const isConnected = useMarketStore(st => st.isConnected)
+  const [text, color] =
+    !isConnected        ? ['En attente du serveur — appliqué à la reconnexion', 'var(--text-muted)'] :
+    status === 'saving' ? ['Envoi au serveur…', 'var(--text-muted)'] :
+    status === 'saved'  ? ['✓ Appliqué au moteur d’analyse', 'var(--accent)'] :
+    status === 'error'  ? [`Non appliqué : ${error}`, 'var(--color-down)'] :
+                          ['', 'var(--text-muted)']
+  if (!text) return null
+  return <p className="text-xs font-medium" role="status" style={{ color }}>{text}</p>
+}
+
+function StrategySection() {
+  const { cfg, set } = useSettings(useShallow(st => ({ cfg: st.strategies, set: st.setStrategies })))
+  const nEnabled = STRATEGY_KEYS.filter(k => cfg.enabled[k]).length
+  const need = Math.min(cfg.min_consensus, nEnabled)
+
+  return (
+    <Section id="strategies" title="Stratégies"
+      desc="Règles qui décident si un signal est assez solide pour entrer. Les minimums sont volontairement élevés : moins de signaux, mais plus fiables.">
+      <div className="pb-3"><SyncBadge /></div>
+
+      <Row label="Consensus minimum"
+        hint={need < cfg.min_consensus
+          ? `Plafonné à ${need}/${nEnabled} car une stratégie est ignorée : toutes les stratégies actives doivent être d’accord`
+          : cfg.min_consensus === 4
+            ? 'Unanimité : les 4 stratégies doivent être d’accord — signaux rares'
+            : '3 stratégies sur 4 doivent indiquer la même direction (recommandé)'}>
+        <div className="seg" role="group" aria-label="Consensus minimum">
+          {[3, 4].map(n => (
+            <button key={n} aria-pressed={cfg.min_consensus === n} onClick={() => set({ min_consensus: n })}>
+              {n} sur 4
+            </button>
+          ))}
+        </div>
+      </Row>
+
+      <Row label="Score minimum pour entrer"
+        hint={`Score du consensus après bonus/malus. Plancher : ${STRATEGY_LIMITS.score.min} — 80 recommandé`}>
+        <Slider label="Score minimum" value={cfg.min_score}
+          min={STRATEGY_LIMITS.score.min} max={STRATEGY_LIMITS.score.max} step={1}
+          onChange={v => set({ min_score: v })} format={v => `${v}`} />
+      </Row>
+
+      <Row label="Mode strict"
+        hint={cfg.strict
+          ? 'Aucun signal tant que le consensus et le score minimum ne sont pas atteints'
+          : 'Le vote des timeframes peut produire un signal même sans consensus des stratégies'}>
+        <Switch label="Mode strict" checked={cfg.strict} onChange={v => set({ strict: v })} />
+      </Row>
+
+      <div className="pt-4 pb-1" style={{ borderTop: '1px solid var(--border-subtle)' }}>
+        <p className="section-label">Stratégies et poids</p>
+        <p className="text-xs mt-1" style={{ color: 'var(--text-muted)' }}>
+          Le poids compte dans la moyenne du score et départage BUY / SELL. Au moins {STRATEGY_LIMITS.minEnabled} stratégies restent actives.
+        </p>
+      </div>
+      {STRATEGY_KEYS.map(k => {
+        const on = cfg.enabled[k]
+        const locked = on && nEnabled <= STRATEGY_LIMITS.minEnabled
+        return (
+          <Row key={k} label={STRATEGY_INFO[k].label} hint={STRATEGY_INFO[k].hint}>
+            <div className="flex items-center gap-3">
+              <div className="seg" role="group" aria-label={`Poids ${STRATEGY_INFO[k].label}`}
+                style={{ opacity: on ? 1 : 0.4 }}>
+                {WEIGHTS.map(w => (
+                  <button key={w} aria-pressed={cfg.weights[k] === w} disabled={!on}
+                    onClick={() => set({ weights: { ...cfg.weights, [k]: w } })}>
+                    ×{w}
+                  </button>
+                ))}
+              </div>
+              <span title={locked ? `Minimum ${STRATEGY_LIMITS.minEnabled} stratégies actives` : undefined}
+                style={{ opacity: locked ? 0.5 : 1, pointerEvents: locked ? 'none' : undefined }}>
+                <Switch label={`Activer ${STRATEGY_INFO[k].label}`} checked={on}
+                  onChange={v => set({ enabled: { ...cfg.enabled, [k]: v } })} />
+              </span>
+            </div>
+          </Row>
+        )
+      })}
+
+      <div className="pt-3 flex justify-end" style={{ borderTop: '1px solid var(--border-subtle)' }}>
+        <button onClick={() => set(DEFAULT_SETTINGS.strategies)}
+          className="text-xs font-semibold px-3 py-1.5 rounded-lg"
+          style={{ color: 'var(--text-secondary)', background: 'var(--bg-stat)', border: '1px solid var(--border-base)' }}>
+          Valeurs recommandées
+        </button>
+      </div>
+    </Section>
+  )
+}
 
 function NotificationPermissionRow() {
   const supported = typeof window !== 'undefined' && 'Notification' in window
@@ -145,7 +251,7 @@ export function SettingsView() {
     const data: PersistedSettings & { market: { currentSymbol: string; baseAmount: number }; version: number } = {
       version: 1,
       theme: st.theme, chart: st.chart, terminalLayout: st.terminalLayout, terminalTimeframe: st.terminalTimeframe,
-      notifications: st.notifications, sound: st.sound, risk: st.risk,
+      notifications: st.notifications, sound: st.sound, risk: st.risk, strategies: st.strategies,
       market: { currentSymbol, baseAmount: amount },
     }
     const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }))
@@ -175,7 +281,7 @@ export function SettingsView() {
   const risked = (baseAmount * s.risk.riskPerTradePct) / 100
 
   const NAV = [
-    ['apparence', 'Apparence'], ['marche', 'Marché & risque'], ['graphiques', 'Graphiques'],
+    ['apparence', 'Apparence'], ['marche', 'Marché & risque'], ['strategies', 'Stratégies'], ['graphiques', 'Graphiques'],
     ['alertes', 'Notifications & son'], ['donnees', 'Sauvegarde'], ['systeme', 'Système'],
   ]
 
@@ -227,6 +333,8 @@ export function SettingsView() {
               onChange={v => s.setRisk({ riskPerTradePct: v })} format={v => `${v}%`} />
           </Row>
         </Section>
+
+        <StrategySection />
 
         <Section id="graphiques" title="Graphiques" desc="Indicateurs affichés par défaut (aussi modifiables depuis le Terminal).">
           {CHART_ITEMS.map(it => (

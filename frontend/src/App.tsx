@@ -11,6 +11,7 @@ import { ConnectionStatus } from './components/ConnectionStatus'
 import { NotificationPermission } from './components/NotificationPermission'
 import { useNotifications } from './hooks/useNotifications'
 import { usePriceAlerts } from './hooks/usePriceAlerts'
+import { useStrategySync } from './hooks/useStrategySync'
 import { AlertToasts } from './components/ui/AlertToasts'
 import { Sidebar, type AppView } from './components/Sidebar'
 import { IconMenu } from './components/Icon'
@@ -114,6 +115,7 @@ export default function App() {
   useWebSocket()
   useNotifications()
   usePriceAlerts()
+  useStrategySync()
   const { isReady, currentSymbol, currentView, setCurrentView } = useMarketStore(useShallow(s => ({ isReady: s.isReady, currentSymbol: s.currentSymbol, currentView: s.currentView, setCurrentView: s.setCurrentView })))
   // Booléen seul : App (et donc toute l'arborescence) ne re-rend plus à chaque analyse
   const isInvalidated = useMarketStore(s => (s.analysis as any)?.invalidation?.invalidated ?? false)

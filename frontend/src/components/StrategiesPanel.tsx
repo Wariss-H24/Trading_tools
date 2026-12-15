@@ -1,5 +1,5 @@
 /**
- * Panneau des 3 stratégies de trading.
+ * Panneau des 4 stratégies de trading.
  * Affiche le score, les conditions remplies/ratées et le verdict de chaque stratégie.
  */
 import { useState } from 'react'
@@ -37,6 +37,15 @@ interface StrategiesData {
   }
   verdict: string
   enter_now: boolean
+  config?: StrategyConfigData
+}
+
+interface StrategyConfigData {
+  enabled: Record<string, boolean>
+  weights: Record<string, number>
+  min_consensus: number
+  min_score: number
+  strict: boolean
 }
 
 const SCORE_COLOR = (score: number) =>
@@ -76,10 +85,14 @@ function StrategyCard({
   strat,
   expanded,
   onToggle,
+  ignored = false,
+  weight,
 }: {
   strat: StrategyData
   expanded: boolean
   onToggle: () => void
+  ignored?: boolean
+  weight?: number
 }) {
   const dirColor = strat.direction === 'BUY' ? 'text-green-400' : strat.direction === 'SELL' ? 'text-red-400' : 'text-gray-400'
   const DirIcon  = strat.direction === 'BUY'
@@ -89,7 +102,7 @@ function StrategyCard({
       : IconArrowsLeftRight
 
   return (
-    <div className={`rounded-xl border p-4 ${SCORE_BG(strat.active ? strat.score : 0)}`}>
+    <div className={`rounded-xl border p-4 ${SCORE_BG(strat.active && !ignored ? strat.score : 0)} ${ignored ? 'opacity-55' : ''}`}>
       {/* En-tête cliquable */}
       <button
         onClick={onToggle}
@@ -109,6 +122,11 @@ function StrategyCard({
               </span>
             </span>
             <span className="text-white text-sm font-semibold">{strat.name}</span>
+            {ignored ? (
+              <span className="text-[10px] font-semibold uppercase tracking-wide text-zinc-400">Ignorée</span>
+            ) : weight !== undefined && weight !== 1 ? (
+              <span className="text-[10px] font-mono text-zinc-400">poids ×{weight}</span>
+            ) : null}
           </div>
           <div className="flex items-center gap-2">
             <span className={`text-xs font-semibold ${SCORE_COLOR(strat.score)}`}>
@@ -198,7 +216,9 @@ export function StrategiesPanel() {
     )
   }
 
-  const { consensus, filters, verdict, enter_now } = strats
+  const { consensus, filters, verdict, enter_now, config } = strats
+  const nEnabled = config ? Object.values(config.enabled).filter(Boolean).length : 4
+  const need = config ? Math.min(config.min_consensus, nEnabled) : 3
   // stratList construit inline dans le JSX ci-dessous
 
   return (
@@ -232,10 +252,16 @@ export function StrategiesPanel() {
         }`}>
           {verdict}
         </p>
-        <div className="flex gap-4 mt-2 text-xs">
+        <div className="flex flex-wrap gap-x-4 gap-y-1 mt-2 text-xs">
           <span className="text-zinc-400">
-            Stratégies actives : <span className="text-white font-bold">{consensus.strategies_agree}/3</span>
+            Stratégies d'accord : <span className="text-white font-bold">{consensus.strategies_agree}/{nEnabled}</span>
+            <span className="text-zinc-500"> (min. {need})</span>
           </span>
+          {config && (
+            <span className="text-zinc-400">
+              Score min. : <span className="text-white font-bold">{config.min_score}</span>
+            </span>
+          )}
           {consensus.direction !== 'NEUTRAL' && (
             <span className={consensus.direction === 'BUY' ? 'text-green-400 font-bold inline-flex items-center gap-1.5' : 'text-red-400 font-bold inline-flex items-center gap-1.5'}>
               {consensus.direction === 'BUY' ? <IconArrowUp size={14} /> : <IconArrowDown size={14} />}
@@ -284,6 +310,8 @@ export function StrategiesPanel() {
               strat={data!}
               expanded={expanded === key}
               onToggle={() => setExpanded(expanded === key ? null : key)}
+              ignored={config ? config.enabled[key] === false : false}
+              weight={config?.weights[key]}
             />
           ))}
       </div>

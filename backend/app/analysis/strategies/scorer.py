@@ -1,6 +1,9 @@
 """
 Orchestrateur des 4 stratégies + filtres anti-faux signaux.
 
+Le consensus (stratégies activées, poids, nombre minimum d'accords, score
+minimum) est réglable : voir strategies/config.py.
+
 Stratégies :
   1. Trend + Pullback   (seuil ≥ 80)
   2. Breakout + Retest  (seuil ≥ 85)
@@ -13,6 +16,7 @@ from typing import Optional
 
 from app.analysis.strategies import trend_pullback, breakout_retest, multi_tf, p2dro
 from app.analysis.strategies.base import StrategySignal, score_label
+from app.analysis.strategies.config import StrategyConfig, get_config
 
 
 @dataclass
@@ -33,6 +37,7 @@ class ScorerResult:
 
     verdict: str
     enter_now: bool
+    config: Optional[dict] = None
 
     def to_dict(self) -> dict:
         return {
@@ -55,6 +60,7 @@ class ScorerResult:
             },
             "verdict":    self.verdict,
             "enter_now":  self.enter_now,
+            "config":     self.config,
         }
 
 
@@ -89,6 +95,7 @@ def run_all(
     lows_m30:   Optional[list[float]] = None,
 
     current_price: float = 0.0,
+    config: Optional[StrategyConfig] = None,
 ) -> ScorerResult:
 
     filters_passed: list[str] = []
@@ -155,49 +162,58 @@ def run_all(
         current_price=current_price,
     )
 
-    # ── Consensus (règle 3/4 minimum, P2dro priorisé) ──
-    all_sigs = [sig1, sig2, sig3, sig4]
-    active_sigs = [s for s in all_sigs if s.active]
-    buy_sigs    = [s for s in active_sigs if s.direction == "BUY"]
-    sell_sigs   = [s for s in active_sigs if s.direction == "SELL"]
+    # ── Consensus pondéré (réglable dans Paramètres → Stratégies) ──
+    cfg = config or get_config()
+    named = {
+        "trend_pullback": sig1, "breakout_retest": sig2,
+        "multi_timeframe": sig3, "p2dro": sig4,
+    }
+    considered = [(k, s) for k, s in named.items() if cfg.enabled.get(k, True)]
+    n_enabled  = len(considered)
+    need       = cfg.required_consensus()
+    active     = [(k, s) for k, s in considered if s.active]
+    buy_sigs   = [(k, s) for k, s in active if s.direction == "BUY"]
+    sell_sigs  = [(k, s) for k, s in active if s.direction == "SELL"]
 
-    # P2dro compte double dans le consensus (priorité)
-    p2dro_buy  = sig4.active and sig4.direction == "BUY"
-    p2dro_sell = sig4.active and sig4.direction == "SELL"
+    def _w(k: str) -> float:
+        return cfg.weights.get(k, 1.0)
 
-    effective_buy  = len(buy_sigs)  + (1 if p2dro_buy  else 0)  # +1 car déjà compté dans buy_sigs
-    effective_sell = len(sell_sigs) + (1 if p2dro_sell else 0)
+    def _weighted_score(sigs) -> int:
+        total_w = sum(_w(k) for k, _ in sigs)
+        return int(sum(s.score * _w(k) for k, s in sigs) / total_w) if total_w else 0
 
-    # Règle : 3/4 minimum
-    # Exception P2dro : si P2dro actif + 1 autre stratégie = signal valide (2+bonus = 3 effectifs)
-    if effective_buy >= 3 and effective_buy > effective_sell:
+    buy_w  = sum(_w(k) for k, _ in buy_sigs)
+    sell_w = sum(_w(k) for k, _ in sell_sigs)
+
+    # Direction : au moins `need` stratégies d'accord ET majorité pondérée
+    if len(buy_sigs) >= need and buy_w > sell_w:
         final_dir = "BUY"
         agree     = len(buy_sigs)
-        avg_score = int(sum(s.score for s in buy_sigs) / len(buy_sigs))
-    elif effective_sell >= 3 and effective_sell > effective_buy:
+        avg_score = _weighted_score(buy_sigs)
+    elif len(sell_sigs) >= need and sell_w > buy_w:
         final_dir = "SELL"
         agree     = len(sell_sigs)
-        avg_score = int(sum(s.score for s in sell_sigs) / len(sell_sigs))
+        avg_score = _weighted_score(sell_sigs)
     else:
         final_dir = "NEUTRAL"
         agree     = max(len(buy_sigs), len(sell_sigs))
         avg_score = 0
 
-    # Bonus si toutes les stratégies concordent
-    if agree == 4:
-        avg_score = min(avg_score + 8, 100)
-        filters_passed.append("4/4 stratégies concordent (+8 bonus)")
-    elif agree == 3:
-        avg_score = min(avg_score + 5, 100)
-        filters_passed.append("3/4 stratégies concordent (+5 bonus)")
+    # Bonus de concordance
+    if final_dir != "NEUTRAL":
+        if agree == 4:
+            avg_score = min(avg_score + 8, 100)
+            filters_passed.append("4/4 stratégies concordent (+8 bonus)")
+        elif agree == 3:
+            avg_score = min(avg_score + 5, 100)
+            filters_passed.append("3 stratégies concordent (+5 bonus)")
 
-    # P2dro priorité : bonus score supplémentaire si actif et aligné
-    if sig4.active and sig4.direction == final_dir and final_dir != "NEUTRAL":
-        # P2dro boost : +10 pts car c'est la méthode prioritaire
+    # P2dro (si activée) : bonus si alignée, malus si elle contredit
+    p2dro_on = cfg.enabled.get("p2dro", True)
+    if p2dro_on and sig4.active and sig4.direction == final_dir and final_dir != "NEUTRAL":
         avg_score = min(avg_score + 10, 100)
         filters_passed.append(f"P2dro confirme {final_dir} — méthode prioritaire (+10)")
-    elif sig4.active and sig4.direction != final_dir and final_dir != "NEUTRAL":
-        # P2dro en désaccord : avertissement mais pas de blocage
+    elif p2dro_on and sig4.active and sig4.direction != final_dir and final_dir != "NEUTRAL":
         filters_failed.append(
             f"⚠ P2dro dit {sig4.direction} mais consensus dit {final_dir} — prudence"
         )
@@ -231,47 +247,51 @@ def run_all(
             filtered_out = True
         else:
             filters_passed.append("Taille bougie M15 normale (< 2×ATR)")
-        if sig1.direction != sig3.direction:
+        both_on = cfg.enabled.get("trend_pullback", True) and cfg.enabled.get("multi_timeframe", True)
+        if both_on and sig1.direction != sig3.direction:
             filters_failed.append(
                 f"⚠ Contradiction : Trend+Pullback dit {sig1.direction} "
                 f"mais MTF dit {sig3.direction}"
             )
             avg_score = max(0, avg_score - 10)
-        else:
+        elif both_on:
             filters_passed.append(f"Stratégies 1 et 3 concordent ({sig1.direction})")
 
-    if agree < 3 and final_dir != "NEUTRAL":
-        filters_failed.append(f"⚠ Seulement {agree}/4 stratégies actives — minimum 3/4 requis")
-        filtered_out = True
-    elif agree >= 3:
-        filters_passed.append(f"{agree}/4 stratégies actives et concordantes ✓")
+    if final_dir != "NEUTRAL":
+        filters_passed.append(f"{agree}/{n_enabled} stratégies actives et concordantes ✓ (minimum {need})")
 
     # ── Verdict final ──
     final_label = score_label(avg_score)
-    enter_now   = not filtered_out and final_dir != "NEUTRAL" and avg_score >= 70
+    score_ok    = avg_score >= cfg.min_score
+    enter_now   = not filtered_out and final_dir != "NEUTRAL" and score_ok
+    if final_dir != "NEUTRAL" and not score_ok:
+        filters_failed.append(f"⚠ Score {avg_score}/100 sous le minimum requis ({cfg.min_score})")
 
     p2dro_note = ""
-    if sig4.active and sig4.direction == final_dir:
+    if p2dro_on and sig4.active and sig4.direction == final_dir:
         p2dro_note = " · ⭐ P2dro confirme"
-    elif sig4.active and sig4.direction != final_dir and final_dir != "NEUTRAL":
+    elif p2dro_on and sig4.active and sig4.direction != final_dir and final_dir != "NEUTRAL":
         p2dro_note = " · ⚠ P2dro diverge"
 
     if filtered_out:
-        missing = 3 - agree
         verdict = (
-            f"🚫 Signal {final_dir} BLOQUÉ — {agree}/4 stratégies "
-            f"(besoin de {missing} de plus). "
-            f"{' | '.join(filters_failed[:1])}"
+            f"🚫 Signal {final_dir} BLOQUÉ — "
+            f"{' | '.join(filters_failed[:1]) or 'filtre anti-faux signal'}"
         )
     elif enter_now:
         verdict = (
             f"✅ Signal {final_dir} — {final_label} ({avg_score}/100). "
-            f"{agree}/4 stratégies confirment{p2dro_note}."
+            f"{agree}/{n_enabled} stratégies confirment{p2dro_note}."
+        )
+    elif final_dir != "NEUTRAL":
+        verdict = (
+            f"⏳ {final_dir} probable mais score {avg_score}/100 "
+            f"sous le minimum ({cfg.min_score})."
         )
     else:
         verdict = (
-            f"⏳ Signal insuffisant ({avg_score}/100). "
-            f"{agree}/4 stratégies actives (besoin de 3 minimum)."
+            f"⏳ Pas de consensus — {agree}/{n_enabled} stratégies d'accord "
+            f"(minimum {need})."
         )
 
     return ScorerResult(
@@ -288,4 +308,5 @@ def run_all(
         filtered_out=filtered_out,
         verdict=verdict,
         enter_now=enter_now,
+        config=cfg.to_dict(),
     )

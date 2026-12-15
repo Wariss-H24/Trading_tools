@@ -18,6 +18,26 @@ export interface ChartPrefs {
   rsi: boolean
 }
 
+export type StrategyKey = 'trend_pullback' | 'breakout_retest' | 'multi_timeframe' | 'p2dro'
+export const STRATEGY_KEYS: StrategyKey[] = ['trend_pullback', 'breakout_retest', 'multi_timeframe', 'p2dro']
+
+/** Consensus des stratégies — envoyé au backend (POST /settings/strategies). */
+export interface StrategySettings {
+  enabled: Record<StrategyKey, boolean>
+  weights: Record<StrategyKey, number>
+  min_consensus: number     // 3..4 — stratégies d'accord minimum
+  min_score: number         // 75..95 — score minimum pour entrer
+  strict: boolean           // pas de signal sans validation des stratégies
+}
+
+// Mêmes bornes que backend/app/analysis/strategies/config.py
+export const STRATEGY_LIMITS = {
+  consensus: { min: 3, max: 4 },
+  score: { min: 75, max: 95 },
+  weight: { min: 0.5, max: 3 },
+  minEnabled: 3,
+} as const
+
 export interface SettingsState {
   theme: ThemeMode
   chart: ChartPrefs
@@ -35,6 +55,7 @@ export interface SettingsState {
   risk: {
     riskPerTradePct: number   // % du capital risqué par trade (calculateur)
   }
+  strategies: StrategySettings
 
   setTheme: (t: ThemeMode) => void
   toggleTheme: () => void
@@ -44,12 +65,13 @@ export interface SettingsState {
   setNotifications: (patch: Partial<SettingsState['notifications']>) => void
   setSound: (patch: Partial<SettingsState['sound']>) => void
   setRisk: (patch: Partial<SettingsState['risk']>) => void
+  setStrategies: (patch: Partial<StrategySettings>) => void
   importSettings: (data: Partial<PersistedSettings>) => void
   reset: () => void
 }
 
 export type PersistedSettings = Pick<SettingsState,
-  'theme' | 'chart' | 'terminalLayout' | 'terminalTimeframe' | 'notifications' | 'sound' | 'risk'>
+  'theme' | 'chart' | 'terminalLayout' | 'terminalTimeframe' | 'notifications' | 'sound' | 'risk' | 'strategies'>
 
 const legacyTheme = (): ThemeMode =>
   (typeof localStorage !== 'undefined' && localStorage.getItem('theme') === 'light') ? 'light' : 'dark'
@@ -62,6 +84,35 @@ export const DEFAULT_SETTINGS: PersistedSettings = {
   notifications: { signals: true, positions: true, minConfidence: 60 },
   sound: { enabled: true, volume: 0.6 },
   risk: { riskPerTradePct: 1 },
+  strategies: {
+    enabled: { trend_pullback: true, breakout_retest: true, multi_timeframe: true, p2dro: true },
+    weights: { trend_pullback: 1, breakout_retest: 1, multi_timeframe: 1, p2dro: 2 },
+    min_consensus: 3,
+    min_score: 80,
+    strict: true,
+  },
+}
+
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
+
+/** Fusionne et borne des réglages de stratégies (import, ancienne version…). */
+export function sanitizeStrategies(base: StrategySettings, patch?: Partial<StrategySettings>): StrategySettings {
+  const p = patch ?? {}
+  const enabled = { ...base.enabled, ...(p.enabled ?? {}) }
+  const nEnabled = STRATEGY_KEYS.filter(k => enabled[k]).length
+  const weights = { ...base.weights, ...(p.weights ?? {}) }
+  for (const k of STRATEGY_KEYS) {
+    weights[k] = clamp(Number(weights[k]) || 1, STRATEGY_LIMITS.weight.min, STRATEGY_LIMITS.weight.max)
+  }
+  return {
+    enabled: nEnabled >= STRATEGY_LIMITS.minEnabled ? enabled : base.enabled,
+    weights,
+    min_consensus: clamp(Math.round(Number(p.min_consensus ?? base.min_consensus)),
+      STRATEGY_LIMITS.consensus.min, STRATEGY_LIMITS.consensus.max),
+    min_score: clamp(Math.round(Number(p.min_score ?? base.min_score)),
+      STRATEGY_LIMITS.score.min, STRATEGY_LIMITS.score.max),
+    strict: typeof p.strict === 'boolean' ? p.strict : base.strict,
+  }
 }
 
 export const useSettings = create<SettingsState>()(
@@ -78,6 +129,7 @@ export const useSettings = create<SettingsState>()(
       setNotifications: (patch) => set((s) => ({ notifications: { ...s.notifications, ...patch } })),
       setSound: (patch) => set((s) => ({ sound: { ...s.sound, ...patch } })),
       setRisk: (patch) => set((s) => ({ risk: { ...s.risk, ...patch } })),
+      setStrategies: (patch) => set((s) => ({ strategies: sanitizeStrategies(s.strategies, patch) })),
       importSettings: (data) => set((s) => ({
         theme: data.theme === 'light' || data.theme === 'dark' ? data.theme : s.theme,
         chart: { ...s.chart, ...(data.chart ?? {}) },
@@ -86,6 +138,7 @@ export const useSettings = create<SettingsState>()(
         notifications: { ...s.notifications, ...(data.notifications ?? {}) },
         sound: { ...s.sound, ...(data.sound ?? {}) },
         risk: { ...s.risk, ...(data.risk ?? {}) },
+        strategies: sanitizeStrategies(s.strategies, data.strategies),
       })),
       reset: () => set({ ...DEFAULT_SETTINGS }),
     }),
@@ -95,7 +148,7 @@ export const useSettings = create<SettingsState>()(
       partialize: (s): PersistedSettings => ({
         theme: s.theme, chart: s.chart, terminalLayout: s.terminalLayout,
         terminalTimeframe: s.terminalTimeframe, notifications: s.notifications,
-        sound: s.sound, risk: s.risk,
+        sound: s.sound, risk: s.risk, strategies: s.strategies,
       }),
       // Nouvelles clés ajoutées plus tard → fusion profonde avec les défauts
       merge: (persisted, current) => {
@@ -107,6 +160,7 @@ export const useSettings = create<SettingsState>()(
           notifications: { ...current.notifications, ...(p.notifications ?? {}) },
           sound: { ...current.sound, ...(p.sound ?? {}) },
           risk: { ...current.risk, ...(p.risk ?? {}) },
+          strategies: sanitizeStrategies(current.strategies, p.strategies),
         }
       },
     },
