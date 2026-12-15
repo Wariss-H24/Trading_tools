@@ -3,6 +3,7 @@
  * 5 états : WAIT · INSTABLE · NEUTRE · BUY/SELL EN FORMATION · BUY/SELL CONFIRMÉ
  */
 import { useMarketStore } from '../store/marketStore'
+import { useShallow } from 'zustand/react/shallow'
 import { IconArrowDown, IconArrowUp, IconStar } from './Icon'
 
 // ── Grille prix / mise / TP / SL ──────────────────────────────────────────────
@@ -155,7 +156,7 @@ function ReasonsChips({ reasons, color }: { reasons: string[]; color: string }) 
 // Composant principal
 // ═════════════════════════════════════════════════════════════════════════════
 export function DecisionBanner() {
-  const { analysis, currentTick, baseAmount } = useMarketStore()
+  const { analysis, currentTick, baseAmount } = useMarketStore(useShallow(s => ({ analysis: s.analysis, currentTick: s.currentTick, baseAmount: s.baseAmount })))
 
   const sig            = analysis?.signal
   const stability      = analysis?.signal_stability

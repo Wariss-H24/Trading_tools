@@ -9,7 +9,9 @@
  */
 import { useEffect, useRef, useCallback } from 'react'
 import { useMarketStore } from '../store/marketStore'
+import { useShallow } from 'zustand/react/shallow'
 import { usePositionTracker } from '../store/positionTracker'
+import { useSettings } from '../store/settingsStore'
 
 // ── Cooldowns (ms) ──────────────────────────────────────────
 const COOLDOWN = {
@@ -19,7 +21,9 @@ const COOLDOWN = {
 } as const
 
 // ── Son généré par Web Audio API (pas de fichier externe) ───
-function playBeep(type: 'buy' | 'sell' | 'urgent' | 'position') {
+export function playBeep(type: 'buy' | 'sell' | 'urgent' | 'position', force = false) {
+  const { enabled, volume } = useSettings.getState().sound
+  if (!enabled && !force) return
   try {
     const ctx = new (window.AudioContext || (window as any).webkitAudioContext)()
     const osc = ctx.createOscillator()
@@ -40,7 +44,7 @@ function playBeep(type: 'buy' | 'sell' | 'urgent' | 'position') {
     osc.frequency.setValueAtTime(cfg.freq, ctx.currentTime)
     osc.frequency.setValueAtTime(cfg.freq2, ctx.currentTime + 0.1)
 
-    gain.gain.setValueAtTime(cfg.vol, ctx.currentTime)
+    gain.gain.setValueAtTime(Math.max(0.001, cfg.vol * volume), ctx.currentTime)
     gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.4)
 
     osc.start(ctx.currentTime)
@@ -54,7 +58,7 @@ function playBeep(type: 'buy' | 'sell' | 'urgent' | 'position') {
       gain2.connect(ctx.destination)
       osc2.type = 'square'
       osc2.frequency.setValueAtTime(880, ctx.currentTime + 0.5)
-      gain2.gain.setValueAtTime(0.5, ctx.currentTime + 0.5)
+      gain2.gain.setValueAtTime(Math.max(0.001, 0.5 * volume), ctx.currentTime + 0.5)
       gain2.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.9)
       osc2.start(ctx.currentTime + 0.5)
       osc2.stop(ctx.currentTime + 0.9)
@@ -84,7 +88,7 @@ function sendBrowserNotif(title: string, body: string, tag: string) {
 // ─────────────────────────────────────────────────────────────
 
 export function useNotifications() {
-  const { analysis, currentSymbol } = useMarketStore()
+  const { analysis, currentSymbol } = useMarketStore(useShallow(s => ({ analysis: s.analysis, currentSymbol: s.currentSymbol })))
   const { positions } = usePositionTracker()
 
   // Dernière notification par type (timestamp)
@@ -124,12 +128,15 @@ export function useNotifications() {
     // ─────────────────────────────────────────────────────────
     // Uniquement quand le signal change ET est verrouillé (confirmé)
     // On utilise candle_epoch pour identifier un nouveau signal unique
-    const signalKey = `${sig.type}-${stability?.remaining_seconds ?? 0 > 0 ? 'locked' : 'free'}`
+    const signalKey = `${sig.type}-${(stability?.remaining_seconds ?? 0) > 0 ? 'locked' : 'free'}`
+
+    const prefs = useSettings.getState().notifications
 
     if (
+      prefs.signals &&
       (sig.type === 'BUY' || sig.type === 'SELL') &&
       stability?.locked &&
-      sig.confidence >= 60 &&
+      sig.confidence >= prefs.minConfidence &&
       signalKey !== prevSignalKey.current &&
       canNotify('signal', COOLDOWN.signal)
     ) {
@@ -149,6 +156,7 @@ export function useNotifications() {
 
     // Signal retourné (BUY → SELL ou SELL → BUY)
     if (
+      prefs.signals &&
       prevSignal.current &&
       prevSignal.current !== sig.type &&
       (sig.type === 'BUY' || sig.type === 'SELL') &&
@@ -170,7 +178,7 @@ export function useNotifications() {
     //    Seulement pour les positions que l'utilisateur a saisies
     // ─────────────────────────────────────────────────────────
     const activePositions = positions.filter((p) => p.symbol === currentSymbol)
-    if (activePositions.length === 0) return
+    if (!prefs.positions || activePositions.length === 0) return
 
     const atrVal = atr ?? price * 0.001
 

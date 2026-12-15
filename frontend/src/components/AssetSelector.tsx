@@ -1,36 +1,12 @@
 import { useState } from 'react'
 import { useMarketStore } from '../store/marketStore'
 import { API_URL } from '../utils/api'
-
-const VOLATILITY = [
-  { symbol: 'R_10',    label: 'V10'     },
-  { symbol: 'R_25',    label: 'V25'     },
-  { symbol: 'R_50',    label: 'V50'     },
-  { symbol: 'R_75',    label: 'V75'     },
-  { symbol: 'R_100',   label: 'V100'    },
-  { symbol: '1HZ10V',  label: 'V10 1s'  },
-  { symbol: '1HZ25V',  label: 'V25 1s'  },
-  { symbol: '1HZ50V',  label: 'V50 1s'  },
-  { symbol: '1HZ75V',  label: 'V75 1s'  },
-  { symbol: '1HZ100V', label: 'V100 1s' },
-]
-
-const BOOM = [
-  { symbol: 'BOOM300N', label: 'Boom 300'  },
-  { symbol: 'BOOM500',  label: 'Boom 500'  },
-  { symbol: 'BOOM1000', label: 'Boom 1000' },
-]
-
-const CRASH = [
-  { symbol: 'CRASH300N', label: 'Crash 300'  },
-  { symbol: 'CRASH500',  label: 'Crash 500'  },
-  { symbol: 'CRASH1000', label: 'Crash 1000' },
-]
+import { BOOM, CRASH, VOLATILITY } from '../utils/assets'
 
 interface Props { onSelect: (symbol: string) => void }
 
 export function AssetSelector({ onSelect }: Props) {
-  const { currentSymbol } = useMarketStore()
+  const currentSymbol = useMarketStore(s => s.currentSymbol)
   const [loading, setLoading] = useState<string | null>(null)
 
   const handleSelect = async (symbol: string) => {

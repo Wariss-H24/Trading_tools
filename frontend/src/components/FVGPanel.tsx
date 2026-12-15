@@ -10,6 +10,7 @@
  *  - FVG Baissier au-dessus du prix → zone de vente potentielle
  */
 import { useMarketStore, type FVGZone } from '../store/marketStore'
+import { useShallow } from 'zustand/react/shallow'
 import { IconArrowDown, IconArrowUp, IconBell, IconBolt, IconStar } from './Icon'
 
 const STRENGTH_CONFIG = {
@@ -94,7 +95,7 @@ function FVGRow({ fvg, currentPrice }: { fvg: FVGZone; currentPrice: number }) {
 }
 
 export function FVGPanel() {
-  const { analysis, currentTick } = useMarketStore()
+  const { analysis, currentTick } = useMarketStore(useShallow(s => ({ analysis: s.analysis, currentTick: s.currentTick })))
 
   const fvgs   = analysis?.fvgs ?? []
   const nearest = analysis?.nearest_fvg_entry

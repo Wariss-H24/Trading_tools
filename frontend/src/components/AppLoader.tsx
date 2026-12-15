@@ -16,6 +16,7 @@ const STEPS = [
 const COLD_START_DELAY = 8_000   // après 8s sans connexion → afficher le message cold start
 
 export function AppLoader() {
+  // Abonnement complet volontaire : composant éphémère (démonté dès isReady)
   const state = useMarketStore()
   const [dots, setDots]         = useState('')
   const [timedOut, setTimedOut]   = useState(false)

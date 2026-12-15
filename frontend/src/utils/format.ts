@@ -41,3 +41,9 @@ export const formatMacd = (value: number | null | undefined): string => {
   if (value == null) return '—'
   return value.toFixed(4)
 }
+
+
+/** Libellés courts des timeframes */
+export const TF_SHORT = {
+  '1min': 'M1', '5min': 'M5', '15min': 'M15', '30min': 'M30', '1h': 'H1',
+} as const

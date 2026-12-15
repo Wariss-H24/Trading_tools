@@ -42,17 +42,20 @@ function ProgressCircle({ value, size = 56 }: { value: number; size?: number }) 
 }
 
 export function ConfirmationCard() {
-  const { analysis } = useMarketStore()
+  const analysis = useMarketStore(s => s.analysis)
   const conf = (analysis as any)?.confirmation as ConfirmationData | null
   const inv  = (analysis as any)?.invalidation as InvalidationData | null
   const sig  = analysis?.signal
 
-  // Pas de signal actif
-  if (!sig || sig.type === 'WAIT') {
+  // Rien à confirmer ni à invalider (pas de signal, ou analyse interrompue en amont)
+  if (!sig || sig.type === 'WAIT' || (!conf && !inv?.invalidated)) {
+    const msg = !sig || sig.type === 'WAIT'
+      ? "En attente d'un signal…"
+      : "Aucun signal d'achat ou de vente à confirmer pour le moment."
     return (
-      <div className="bg-gray-800 rounded-2xl border border-gray-700 p-5">
-        <h3 className="text-gray-300 font-semibold text-sm mb-2">Confirmation & Invalidation</h3>
-        <p className="text-gray-500 text-sm text-center py-4">En attente d'un signal...</p>
+      <div className="surface-solid p-5">
+        <h3 className="text-gray-300 font-semibold text-sm mb-2">Étapes 4 & 5 — Confirmation & Invalidation</h3>
+        <p className="text-gray-500 text-sm text-center py-6">{msg}</p>
       </div>
     )
   }
@@ -62,7 +65,7 @@ export function ConfirmationCard() {
   const isInvalidated = inv?.invalidated ?? false
 
   return (
-    <div className="bg-gray-800 rounded-2xl border border-gray-700 p-5 space-y-4">
+    <div className="surface-solid p-5 space-y-4">
       <h3 className="text-gray-300 font-semibold text-sm">
         Étapes 4 & 5 — Confirmation & Invalidation
       </h3>

@@ -6,7 +6,7 @@ import { useMarketStore } from '../store/marketStore'
 import { IconArrowDown, IconArrowUp } from './Icon'
 
 export function TickFeed() {
-  const { ticks } = useMarketStore()
+  const ticks = useMarketStore(s => s.ticks)
 
   const recent = [...ticks].reverse().slice(0, 12)
 

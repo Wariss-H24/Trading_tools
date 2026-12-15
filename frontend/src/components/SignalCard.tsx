@@ -1,5 +1,6 @@
 import type { ComponentType } from 'react'
 import { useMarketStore } from '../store/marketStore'
+import { useShallow } from 'zustand/react/shallow'
 import { IconArrowDown, IconArrowUp, IconArrowsLeftRight, IconClock, IconLock, IconRefresh } from './Icon'
 
 const SIGNAL_CONFIG = {
@@ -40,7 +41,7 @@ function CountdownBar({ remaining, total }: { remaining: number; total: number }
 }
 
 export function SignalCard() {
-  const { analysis, baseAmount } = useMarketStore()
+  const { analysis, baseAmount } = useMarketStore(useShallow(s => ({ analysis: s.analysis, baseAmount: s.baseAmount })))
 
   const sigType   = (analysis?.signal.type ?? 'WAIT') as keyof typeof SIGNAL_CONFIG
   const cfg       = SIGNAL_CONFIG[sigType]

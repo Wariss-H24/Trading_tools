@@ -1,22 +1,41 @@
 /**
  * Trading Tools
  */
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef, lazy, Suspense } from 'react'
 import { useWebSocket } from './hooks/useWebSocket'
 import { useMarketStore } from './store/marketStore'
+import { useSettings } from './store/settingsStore'
+import { useShallow } from 'zustand/react/shallow'
 import { AppLoader } from './components/AppLoader'
 import { ConnectionStatus } from './components/ConnectionStatus'
 import { NotificationPermission } from './components/NotificationPermission'
 import { useNotifications } from './hooks/useNotifications'
+import { usePriceAlerts } from './hooks/usePriceAlerts'
+import { AlertToasts } from './components/ui/AlertToasts'
 import { Sidebar, type AppView } from './components/Sidebar'
 import { IconMenu } from './components/Icon'
 import { OfflineBanner } from './components/OfflineBanner'
 import { useOnlineStatus } from './hooks/useOnlineStatus'
 import { HomeView } from './views/HomeView'
 import { DashboardView } from './views/DashboardView'
-import { AnalysisView } from './views/AnalysisView'
-import { PositionsView } from './views/PositionsView'
-import { SupportView } from './views/SupportView'
+
+// Vues secondaires chargées à la demande → bundle initial plus léger
+const AnalysisView  = lazy(() => import('./views/AnalysisView').then(m => ({ default: m.AnalysisView })))
+const PositionsView = lazy(() => import('./views/PositionsView').then(m => ({ default: m.PositionsView })))
+const HistoryView   = lazy(() => import('./views/HistoryView').then(m => ({ default: m.HistoryView })))
+const SupportView   = lazy(() => import('./views/SupportView').then(m => ({ default: m.SupportView })))
+const TerminalView  = lazy(() => import('./views/TerminalView').then(m => ({ default: m.TerminalView })))
+const ScannerView   = lazy(() => import('./views/ScannerView').then(m => ({ default: m.ScannerView })))
+const SettingsView  = lazy(() => import('./views/SettingsView').then(m => ({ default: m.SettingsView })))
+
+function ViewFallback() {
+  return (
+    <div className="space-y-4 animate-pulse" aria-busy="true">
+      <div className="h-24 rounded-2xl" style={{ background: 'var(--bg-stat)' }} />
+      <div className="h-64 rounded-2xl" style={{ background: 'var(--bg-stat)' }} />
+    </div>
+  )
+}
 
 type PWAInstallPrompt = Event & {
   prompt: () => Promise<void>
@@ -54,42 +73,59 @@ function ThemeToggle({ theme, onToggle }: { theme: 'dark' | 'light'; onToggle: (
 }
 
 function useTheme() {
-  const [theme, setTheme] = useState<'dark' | 'light'>(() => {
-    return (localStorage.getItem('theme') as 'dark' | 'light') ?? 'dark'
-  })
+  const theme  = useSettings(s => s.theme)
+  const toggle = useSettings(s => s.toggleTheme)
   useEffect(() => {
-    const root = document.documentElement
-    if (theme === 'light') {
-      root.classList.add('light')
-    } else {
-      root.classList.remove('light')
-    }
-    localStorage.setItem('theme', theme)
+    document.documentElement.classList.toggle('light', theme === 'light')
+    localStorage.setItem('theme', theme)  // compat : lu par index.html avant le rendu
   }, [theme])
-  // Appliquer immédiatement au montage pour éviter le flash
-  useEffect(() => {
-    const saved = localStorage.getItem('theme')
-    if (saved !== 'light') {
-      document.documentElement.classList.remove('light')
-    }
-  }, [])
-  const toggle = () => setTheme(t => t === 'dark' ? 'light' : 'dark')
   return { theme, toggle }
+}
+
+const VIEWS: AppView[] = ['home', 'dashboard', 'terminal', 'scanner', 'analysis', 'positions', 'history', 'settings', 'support']
+
+/** Synchronise la vue avec l'URL (#terminal…) : bouton retour + liens partageables. */
+function useHashRoute(view: AppView, setView: (v: AppView) => void) {
+  useEffect(() => {
+    const read = () => {
+      const h = window.location.hash.slice(1) as AppView
+      if (VIEWS.includes(h)) setView(h)
+    }
+    read()
+    window.addEventListener('hashchange', read)
+    return () => window.removeEventListener('hashchange', read)
+  }, [setView])
+  const first = useRef(true)
+  useEffect(() => {
+    if (first.current) {
+      first.current = false
+      // Au chargement, l'URL fait foi (lue par l'effet précédent)
+      if (VIEWS.includes(window.location.hash.slice(1) as AppView)) return
+    }
+    const target = view === 'home' ? '' : `#${view}`
+    if (window.location.hash !== target) {
+      history.pushState(null, '', target || window.location.pathname + window.location.search)
+    }
+    window.scrollTo({ top: 0 })
+  }, [view])
 }
 
 export default function App() {
   useWebSocket()
   useNotifications()
-  const { isReady, currentSymbol, analysis, currentView, setCurrentView } = useMarketStore()
+  usePriceAlerts()
+  const { isReady, currentSymbol, currentView, setCurrentView } = useMarketStore(useShallow(s => ({ isReady: s.isReady, currentSymbol: s.currentSymbol, currentView: s.currentView, setCurrentView: s.setCurrentView })))
+  // Booléen seul : App (et donc toute l'arborescence) ne re-rend plus à chaque analyse
+  const isInvalidated = useMarketStore(s => (s.analysis as any)?.invalidation?.invalidated ?? false)
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const { theme, toggle } = useTheme()
   const isOnline = useOnlineStatus()
 
   const view    = currentView
   const setView = setCurrentView
+  useHashRoute(view, setView)
 
   const isHome        = view === 'home'
-  const isInvalidated = (analysis as any)?.invalidation?.invalidated ?? false
   const [deferredPrompt, setDeferredPrompt] = useState<PWAInstallPrompt | null>(null)
   const [installVisible, setInstallVisible] = useState(false)
 
@@ -115,6 +151,7 @@ export default function App() {
 
   return (
     <div className="app-bg min-h-screen">
+      <AlertToasts />
 
       {/* AppLoader par-dessus sans démonter l'app — évite le reset de la vue */}
       {!isReady && <div className="fixed inset-0 z-[9999]"><AppLoader /></div>}
@@ -164,6 +201,7 @@ export default function App() {
               <nav className="hidden md:flex gap-8 items-center">
                 {([
                   { key: 'dashboard' as AppView, label: 'Dashboard' },
+                  { key: 'terminal'  as AppView, label: 'Terminal'  },
                   { key: 'analysis'  as AppView, label: 'Analyse'   },
                 ] as { key: AppView; label: string }[]).map(({ key, label }) => (
                   <button
@@ -226,7 +264,7 @@ export default function App() {
                 <span className="w-1.5 h-1.5 rounded-full animate-pulse shrink-0" style={{ background: '#4edea3' }} />
                 <span className="text-[12px] font-mono font-semibold" style={{ color: 'var(--text-primary)' }}>{currentSymbol}</span>
                 <span className="text-[11px] mx-0.5" style={{ color: 'var(--text-faint)' }}>·</span>
-                <span className="text-[11px] font-mono" style={{ color: 'var(--text-muted)' }}>M1 M5 M15 H1</span>
+                <span className="text-[11px] font-mono" style={{ color: 'var(--text-muted)' }}>M1 M5 M15 M30 H1</span>
               </div>
 
               <div className="flex-1" />
@@ -250,11 +288,17 @@ export default function App() {
         {/* ── Contenu ── */}
         <main className={`flex-1 w-full ${isHome ? 'pt-20' : 'px-4 sm:px-6 py-6 max-w-7xl mx-auto'}`}>
           <OfflineBanner isOffline={!isOnline} isHome={isHome} />
-          {view === 'home'      && <HomeView onNavigate={setView} />}
-          {view === 'dashboard' && <DashboardView />}
-          {view === 'analysis'  && <AnalysisView />}
-          {view === 'positions' && <PositionsView />}
-          {view === 'support'   && <SupportView />}
+          <Suspense fallback={<ViewFallback />}>
+            {view === 'home'      && <HomeView onNavigate={setView} />}
+            {view === 'dashboard' && <DashboardView />}
+            {view === 'terminal'  && <TerminalView />}
+            {view === 'scanner'   && <ScannerView />}
+            {view === 'analysis'  && <AnalysisView />}
+            {view === 'positions' && <PositionsView />}
+            {view === 'history'   && <HistoryView />}
+            {view === 'settings'  && <SettingsView />}
+            {view === 'support'   && <SupportView />}
+          </Suspense>
         </main>
 
         {/* ── Footer vues internes ── */}

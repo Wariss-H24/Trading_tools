@@ -3,6 +3,7 @@
  */
 import { useState } from 'react'
 import { useMarketStore } from '../store/marketStore'
+import { useShallow } from 'zustand/react/shallow'
 import { IconArrowDown, IconArrowUp, IconBarChart, IconInfo, IconShieldAlert, IconX } from './Icon'
 import {
   usePositionTracker,
@@ -425,7 +426,7 @@ function ActivePositionsTable({
 
 // ── Composant principal ───────────────────────────────────────────────────────
 export function PositionTracker() {
-  const { analysis, currentTick, currentSymbol, baseAmount } = useMarketStore()
+  const { analysis, currentTick, currentSymbol, baseAmount } = useMarketStore(useShallow(s => ({ analysis: s.analysis, currentTick: s.currentTick, currentSymbol: s.currentSymbol, baseAmount: s.baseAmount })))
   const { positions, removePosition } = usePositionTracker()
 
   const currentPrice = currentTick?.price ?? 0

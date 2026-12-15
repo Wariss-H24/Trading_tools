@@ -5,9 +5,10 @@ import { PendingOrdersCard } from '../components/PendingOrdersCard'
 import { PositionCard } from '../components/PositionCard'
 import { PositionTracker } from '../components/PositionTracker'
 import { useMarketStore } from '../store/marketStore'
+import { useShallow } from 'zustand/react/shallow'
 
 export function PositionsView() {
-  const { analysis, setCurrentSymbol } = useMarketStore()
+  const { analysis, setCurrentSymbol } = useMarketStore(useShallow(s => ({ analysis: s.analysis, setCurrentSymbol: s.setCurrentSymbol })))
 
   const sigType = analysis?.signal.type ?? 'WAIT'
   const signalWeak = !analysis || sigType === 'NEUTRAL' || sigType === 'WAIT' || analysis.signal.confidence < 70

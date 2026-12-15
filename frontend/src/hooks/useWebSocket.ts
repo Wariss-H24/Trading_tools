@@ -86,9 +86,11 @@ export function useWebSocket() {
           const store = useMarketStore.getState()
           switch (d.type) {
             case 'tick':
+              // 1 message = prix + bougies en cours (tous TF) + analyse éventuelle
               store.setTick(
                 { symbol: d.symbol, price: d.price, timestamp: d.timestamp },
-                d.analysis as Analysis | undefined
+                d.analysis as Analysis | undefined,
+                d.candles as Partial<Record<Timeframe, OHLCCandle>> | undefined,
               )
               break
             case 'candles_snapshot':

@@ -12,6 +12,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.candle_store import TIMEFRAMES
 from app.config import settings
+from app import live_state
 from app.connection_manager import manager
 from app.deriv_client import DerivClient, on_tick
 from app.tick_store import Tick, tick_store
@@ -34,8 +35,8 @@ _handler.setFormatter(colorlog.ColoredFormatter(
 
 logging.basicConfig(handlers=[_handler], level=logging.INFO)
 
-# Niveau DEBUG uniquement sur le client Deriv
-logging.getLogger("app.deriv_client").setLevel(logging.DEBUG)
+# Client Deriv : INFO (DEBUG loggue chaque message brut → coûteux)
+logging.getLogger("app.deriv_client").setLevel(logging.INFO)
 
 # Réduire le bruit des libs tierces
 logging.getLogger("uvicorn.access").setLevel(logging.WARNING)
@@ -65,18 +66,64 @@ app.include_router(market.router)
 from app.routers import account as account_router
 app.include_router(account_router.router)
 
+from app.routers import journal as journal_router
+app.include_router(journal_router.router)
+
 deriv_client = DerivClient()
 
 # État utilisateur (modifiable via API)
-_base_amount: float = 100.0
 _current_symbol: str = "1HZ50V"
+
+# ── Cadence d'analyse ─────────────────────────────────────────────────────────
+# Le prix part à chaque tick (léger). L'analyse MTF complète (~15-20 ms CPU,
+# bloquante) est limitée : au plus 1 fois par ANALYSIS_MIN_INTERVAL secondes,
+# mais toujours immédiatement à la clôture d'une bougie.
+ANALYSIS_MIN_INTERVAL = 1.0
+_last_analysis_at: float = 0.0
+
+
+def _run_analysis(symbol: str) -> dict | None:
+    """Lance le moteur, alimente le journal et met l'analyse en cache."""
+    from app.analysis.engine import analyze
+    from app.journal import journal as _journal
+    global _last_analysis_at
+
+    _last_analysis_at = time.monotonic()
+    result = analyze(symbol=symbol, base_amount=live_state.base_amount)
+    if not result:
+        return None
+    _journal.maybe_log(result)
+    data = result.to_dict()
+    live_state.last_analysis = data
+    return data
+
+
+def _live_candles() -> dict:
+    """Bougie en cours de chaque TF, au format attendu par le frontend."""
+    from app.candle_store import candle_store
+    out = {}
+    for gran, label in TIMEFRAMES.items():
+        c = candle_store.last_candle(gran)
+        if c:
+            out[label] = {
+                "time":  c.timestamp,
+                "open":  round(c.open,  4),
+                "high":  round(c.high,  4),
+                "low":   round(c.low,   4),
+                "close": round(c.close, 4),
+            }
+    return out
 
 
 async def on_tick_received(tick_data: dict):
-    """Callback tick temps réel → analyse MTF → broadcast."""
+    """
+    Callback tick temps réel.
+    1 seul message WebSocket par tick : prix + bougies en cours de chaque TF
+    (+ analyse si elle a été recalculée).
+    """
     try:
-        from app.analysis.engine import analyze
-        from app.routers.market import build_candle_update
+        from app.candle_store import candle_store
+        from app.journal import journal as _journal
 
         tick_symbol = tick_data.get("symbol", _current_symbol)
 
@@ -93,31 +140,31 @@ async def on_tick_received(tick_data: dict):
         if tick.price == 0:
             return
 
-        # Ignorer seulement si epoch ET prix identiques (vrai doublon)
+        # Le poll renvoie aussi le tick précédent : ignorer tout ce qui n'est
+        # pas strictement plus récent que le dernier tick connu.
         last = tick_store.last
-        if last and last.timestamp == tick.timestamp and last.price == tick.price:
+        if last and tick.timestamp <= last.timestamp:
             return
 
         tick_store.add(tick)
-
-        result = analyze(symbol=tick.symbol, base_amount=_base_amount)
+        opened = candle_store.update_from_tick(tick.price, tick.timestamp)
+        _journal.on_tick(tick.symbol, tick.price, tick.timestamp)
 
         message: dict = {
             "type": "tick",
             "symbol": tick.symbol,
             "price": tick.price,
             "timestamp": tick.timestamp,
+            "candles": _live_candles(),
         }
-        if result:
-            message["analysis"] = result.to_dict()
+
+        due = time.monotonic() - _last_analysis_at >= ANALYSIS_MIN_INTERVAL
+        if opened or due:
+            analysis = _run_analysis(tick.symbol)
+            if analysis:
+                message["analysis"] = analysis
 
         await manager.broadcast(message)
-
-        # Broadcast mise à jour bougie en cours (dernière bougie de chaque TF)
-        for gran in TIMEFRAMES:
-            candle_msg = build_candle_update(gran)
-            if candle_msg:
-                await manager.broadcast(candle_msg)
 
     except Exception as e:
         logger.error(f"Erreur on_tick_received : {e}", exc_info=True)
@@ -138,7 +185,6 @@ async def _connect_account(mgr):
 
 async def _broadcast_snapshot_when_ready():
     from app.routers.market import _build_candles_snapshot
-    from app.analysis.engine import analyze
 
     # Les 3 TF essentiels suffisent pour démarrer (1min, 5min, 15min)
     # 30min et 1h arrivent après — on ne bloque pas le frontend pour eux
@@ -153,10 +199,10 @@ async def _broadcast_snapshot_when_ready():
             logger.info(f"Snapshot bougies broadcasté ({len(snapshot)} TF)")
             last = tick_store.last
             if last:
-                result = analyze(symbol=last.symbol, base_amount=_base_amount)
                 msg: dict = {"type": "tick", "symbol": last.symbol, "price": last.price, "timestamp": last.timestamp}
-                if result:
-                    msg["analysis"] = result.to_dict()
+                analysis = _run_analysis(last.symbol)
+                if analysis:
+                    msg["analysis"] = analysis
                 await manager.broadcast(msg)
                 logger.info(f"Tick initial broadcasté : {last.symbol} @ {last.price}")
             return
@@ -271,10 +317,12 @@ async def health():
 
 
 @app.get("/analysis")
-async def get_analysis(amount: float = 100.0):
+async def get_analysis(amount: float | None = None):
     """Retourne la dernière analyse MTF complète."""
+    if amount is None and live_state.last_analysis:
+        return live_state.last_analysis
     from app.analysis.engine import analyze
-    result = analyze(base_amount=amount)
+    result = analyze(symbol=_current_symbol, base_amount=amount or live_state.base_amount)
     if not result:
         return {"status": "no_data"}
     return result.to_dict()
@@ -283,16 +331,15 @@ async def get_analysis(amount: float = 100.0):
 @app.post("/settings/amount")
 async def set_base_amount(amount: float):
     """Met à jour le montant de base de l'utilisateur."""
-    global _base_amount
     if amount < 1:
         return {"error": "Montant minimum : 1$"}
-    _base_amount = amount
-    return {"status": "ok", "base_amount": _base_amount}
+    live_state.base_amount = amount
+    return {"status": "ok", "base_amount": live_state.base_amount}
 
 
 @app.get("/settings/amount")
 async def get_base_amount():
-    return {"base_amount": _base_amount}
+    return {"base_amount": live_state.base_amount}
 
 
 @app.post("/settings/symbol")
@@ -301,7 +348,6 @@ async def set_symbol(symbol: str):
     from app.assets import ASSETS
     from app.candle_store import candle_store
     from app.analysis.signal_lock import signal_lock
-    import app.routers.market as market_module
     global _current_symbol
 
     if symbol not in ASSETS:
@@ -313,12 +359,9 @@ async def set_symbol(symbol: str):
     tick_store._ticks.clear()
     tick_store._last_tick = None
 
-    # Réinitialiser le candle store
-    for gran in TIMEFRAMES:
-        candle_store._stores[gran].clear()
-
-    # Vider le cache snapshot directement dans le module (pas une copie locale)
-    market_module._snapshot_cache.clear()
+    # Réinitialiser le candle store et l'analyse en cache
+    candle_store.clear()
+    live_state.reset()
 
     # Réinitialiser le verrou de signal
     signal_lock._locked = None

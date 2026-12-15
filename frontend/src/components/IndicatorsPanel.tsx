@@ -4,6 +4,7 @@
  */
 
 import { useMarketStore } from '../store/marketStore'
+import { useShallow } from 'zustand/react/shallow'
 import { IconArrowDown, IconArrowUp, IconArrowsLeftRight } from './Icon'
 
 function IndicatorRow({
@@ -57,7 +58,7 @@ function SectionTitle({ title }: { title: string }) {
 }
 
 export function IndicatorsPanel() {
-  const { analysis, currentTick } = useMarketStore()
+  const { analysis, currentTick } = useMarketStore(useShallow(s => ({ analysis: s.analysis, currentTick: s.currentTick })))
   const ind = analysis?.indicators
 
   // Couleur RSI

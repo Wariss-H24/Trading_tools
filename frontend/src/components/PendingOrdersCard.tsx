@@ -132,7 +132,7 @@ function OrderCard({ order }: { order: PendingOrder }) {
 }
 
 export function PendingOrdersCard() {
-  const { analysis } = useMarketStore()
+  const analysis = useMarketStore(s => s.analysis)
   const orders = analysis?.pending_orders ?? []
   const signal = analysis?.signal
 

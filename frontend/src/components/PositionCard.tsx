@@ -14,7 +14,7 @@ function Row({ label, value, color }: { label: string; value: string; color?: st
 }
 
 export function PositionCard() {
-  const { analysis } = useMarketStore()
+  const analysis = useMarketStore(s => s.analysis)
   const pos = analysis?.position
   const sig = analysis?.signal
 

@@ -2,9 +2,10 @@
  * Indicateur de connexion WebSocket dans le header.
  */
 import { useMarketStore } from '../store/marketStore'
+import { useShallow } from 'zustand/react/shallow'
 
 export function ConnectionStatus() {
-  const { isConnected, error } = useMarketStore()
+  const { isConnected, error } = useMarketStore(useShallow(s => ({ isConnected: s.isConnected, error: s.error })))
 
   return (
     <div className={`

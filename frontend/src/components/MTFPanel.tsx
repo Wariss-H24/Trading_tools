@@ -39,7 +39,7 @@ function RegimeBadge({ regime }: { regime: string }) {
 }
 
 export function MTFPanel() {
-  const { analysis } = useMarketStore()
+  const analysis = useMarketStore(s => s.analysis)
 
   if (!analysis) {
     return (

@@ -50,6 +50,48 @@ class CandleStore:
         else:
             store.append(candle)
 
+    def merge_history(self, granularity: int, candles: list[Candle]):
+        """
+        Fusionne un historique avec ce qui est déjà en mémoire (bougies live
+        construites depuis les ticks). Trié + dédoublonné par timestamp ;
+        en cas de conflit, la bougie live (plus récente) est conservée.
+        """
+        store = self._stores.get(granularity)
+        if store is None:
+            return
+        merged: dict[int, Candle] = {c.timestamp: c for c in candles}
+        for c in store:
+            merged[c.timestamp] = c
+        store.clear()
+        store.extend(merged[ts] for ts in sorted(merged))
+
+    def update_from_tick(self, price: float, ts: float) -> list[int]:
+        """
+        Met à jour la bougie en cours de chaque TF avec un tick.
+        Les flux OHLC (subscribe) n'étant pas disponibles, c'est ce qui rend
+        le graphique et les indicateurs « live ».
+
+        Retourne la liste des granularités pour lesquelles une NOUVELLE bougie
+        vient de s'ouvrir (= la précédente vient de clôturer).
+        """
+        opened: list[int] = []
+        for gran, store in self._stores.items():
+            if not store:
+                continue  # historique pas encore chargé : on n'invente rien
+            start = int(ts // gran) * gran
+            last = store[-1]
+            if start == last.timestamp:
+                if price > last.high:
+                    last.high = price
+                if price < last.low:
+                    last.low = price
+                last.close = price
+            elif start > last.timestamp:
+                store.append(Candle(start, price, price, price, price, gran))
+                opened.append(gran)
+            # start < last.timestamp → tick en retard, ignoré
+        return opened
+
     def get_candles(self, granularity: int) -> list[Candle]:
         return list(self._stores.get(granularity, []))
 
@@ -74,28 +116,9 @@ class CandleStore:
             return store[-1]
         return None
 
-    def build_current_candle(self, granularity: int, ticks: list) -> Optional[Candle]:
-        """
-        Reconstruit la bougie en cours à partir des ticks récents.
-        Utilisé quand subscribe:1 n'est pas disponible (app_id=1089).
-        """
-        if not ticks:
-            return None
-        now = ticks[-1].timestamp
-        candle_start = int(now // granularity) * granularity
-        # Filtrer les ticks de la bougie en cours
-        current = [t for t in ticks if t.timestamp >= candle_start]
-        if not current:
-            return None
-        prices = [t.price for t in current]
-        return Candle(
-            timestamp=candle_start,
-            open=prices[0],
-            high=max(prices),
-            low=min(prices),
-            close=prices[-1],
-            granularity=granularity,
-        )
+    def clear(self):
+        for store in self._stores.values():
+            store.clear()
 
 
 # Instance globale partagée

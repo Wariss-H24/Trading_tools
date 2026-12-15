@@ -20,9 +20,16 @@ from app.config import settings
 
 logger = logging.getLogger(__name__)
 
+# Log brut de chaque message Deriv : coûteux, activable via DERIV_DEBUG_RAW=1
+import os as _os
+_debug_raw = _os.getenv("DERIV_DEBUG_RAW") == "1"
+
 # Callbacks tick — set pour éviter les doublons
 _tick_callbacks: list[Callable] = []
 _callbacks_registered: set = set()
+
+# Nombre de ticks demandés à chaque poll (sert aussi à reconnaître la réponse)
+POLL_COUNT = 2
 
 # Compteur de bougies reçues par TF — pour diagnostic
 _candles_received: dict[int, int] = {gran: 0 for gran in TIMEFRAMES}
@@ -164,12 +171,9 @@ async def _process_candles_history(msg: dict):
         logger.error(f"Format inattendu pour 'candles' : {type(candles_raw)} | msg={msg}")
         return
 
-    added = 0
-    for raw in candles_raw:
-        candle = _parse_candle_history(raw, gran)
-        if candle:
-            candle_store.add_candle(candle)
-            added += 1
+    parsed = [c for c in (_parse_candle_history(raw, gran) for raw in candles_raw) if c]
+    candle_store.merge_history(gran, parsed)
+    added = len(parsed)
 
     _candles_received[gran] = _candles_received.get(gran, 0) + added
     tf_label = TIMEFRAMES.get(gran, str(gran))
@@ -224,7 +228,7 @@ class DerivClient:
             try:
                 await self._send({
                     "ticks_history": symbol,
-                    "count": 2,
+                    "count": POLL_COUNT,
                     "end": "latest",
                     "style": "ticks",
                 })
@@ -282,7 +286,8 @@ class DerivClient:
         try:
             async for raw in self.ws:
                 # Log brut en DEBUG pour diagnostiquer les messages inattendus
-                logger.debug(f"[RAW] {raw[:200]}")
+                if _debug_raw:
+                    logger.debug("[RAW] %s", raw[:200])
 
                 try:
                     msg = json.loads(raw)
@@ -296,9 +301,14 @@ class DerivClient:
                     asyncio.create_task(_process_tick(msg.get("tick", {})))
 
                 elif mtype == "history":
-                    # Réponse du poll — extraire le dernier tick
-                    asyncio.create_task(_process_tick_history(msg))
-                    asyncio.create_task(_process_history_as_tick(msg))
+                    # Deux sources : le poll (count=2) → flux temps réel via callbacks,
+                    # ou l'historique initial (count>2) → injecté directement.
+                    # Avant : les deux traitements tournaient pour chaque réponse
+                    # → ticks en double, analyse lancée 2× par poll.
+                    if int(msg.get("echo_req", {}).get("count", 0)) <= POLL_COUNT:
+                        asyncio.create_task(_process_history_as_tick(msg))
+                    else:
+                        asyncio.create_task(_process_tick_history(msg))
 
                 elif mtype == "candles":
                     # Historique initial — peut être volumineux (200 bougies × 5 TF)

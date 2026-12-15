@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useMarketStore } from '../store/marketStore'
+import { useShallow } from 'zustand/react/shallow'
 import { API_URL } from '../utils/api'
 
 const RISK_LEVELS = [
@@ -18,7 +19,7 @@ function IconWallet({ size = 17 }: { size?: number }) {
 }
 
 export function CapitalSettings() {
-  const { baseAmount, setBaseAmount } = useMarketStore()
+  const { baseAmount, setBaseAmount } = useMarketStore(useShallow(s => ({ baseAmount: s.baseAmount, setBaseAmount: s.setBaseAmount })))
   const [input, setInput] = useState(String(baseAmount))
   const [saved, setSaved] = useState(false)
 

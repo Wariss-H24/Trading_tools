@@ -1,39 +1,30 @@
-import { AssetSelector } from '../components/AssetSelector'
-import { CapitalSettings } from '../components/CapitalSettings'
-import { CandleChart } from '../components/CandleChart'
 import { DecisionBanner } from '../components/DecisionBanner'
-import { PriceCard } from '../components/PriceCard'
 import { SignalCard } from '../components/SignalCard'
+import { ChartPanel } from '../components/dashboard/ChartPanel'
+import { MarketHero } from '../components/dashboard/MarketHero'
+import { RiskCalculator } from '../components/dashboard/RiskCalculator'
+import { PriceAlerts } from '../components/dashboard/PriceAlerts'
+import { MTFTable } from '../components/MtfTable'
 import { useMarketStore } from '../store/marketStore'
 
 export function DashboardView() {
-  const { setCurrentSymbol } = useMarketStore()
-
+  const tf = useMarketStore(s => s.activeTimeframe)
+  const setTf = useMarketStore(s => s.setActiveTimeframe)
   return (
-    <div className="space-y-5">
-
-      {/* ── Bannière de décision ── */}
+    <div className="space-y-4">
       <DecisionBanner />
-
-      {/* ── Prix + Signal ── */}
-      <div className="grid grid-cols-1 lg:grid-cols-5 gap-4">
-        <div className="lg:col-span-3">
-          <PriceCard />
+      <MarketHero />
+      <div className="grid grid-cols-1 xl:grid-cols-3 gap-4 items-start">
+        <div className="xl:col-span-2 space-y-4 min-w-0">
+          <ChartPanel />
+          <MTFTable onSelect={setTf} active={tf} />
+          <PriceAlerts />
         </div>
-        <div className="lg:col-span-2">
+        <div className="space-y-4 min-w-0">
           <SignalCard />
+          <RiskCalculator />
         </div>
       </div>
-
-      {/* ── Graphique ── */}
-      <CandleChart />
-
-      {/* ── Config : actif + capital ── */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <AssetSelector onSelect={setCurrentSymbol} />
-        <CapitalSettings />
-      </div>
-
     </div>
   )
 }

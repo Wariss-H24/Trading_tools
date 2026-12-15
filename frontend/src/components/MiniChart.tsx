@@ -4,6 +4,7 @@
 
 import { useMemo } from 'react'
 import { useMarketStore } from '../store/marketStore'
+import { useShallow } from 'zustand/react/shallow'
 
 interface Props {
   height?: number
@@ -11,7 +12,7 @@ interface Props {
 }
 
 export function MiniChart({ height = 180, pointsCount = 100 }: Props) {
-  const { ticks, analysis } = useMarketStore()
+  const { ticks, analysis } = useMarketStore(useShallow(s => ({ ticks: s.ticks, analysis: s.analysis })))
   const width = 800
 
   const chartData = useMemo(() => {

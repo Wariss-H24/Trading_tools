@@ -264,3 +264,74 @@
 .animate-glow {
   animation: pulse-glow 2s ease-in-out infinite;
 }
+
+/* ══════════════════════════════════════════════════════════
+   Couleurs marché + animations live (Terminal / Dashboard)
+══════════════════════════════════════════════════════════ */
+/* Paires hausse/baisse validées (daltonisme deutan/protan, contraste) — skill dataviz */
+:root  { --color-up: #10b89a; --color-down: #f43f5e; --accent: #4edea3; --color-warn: #fbbf24; }
+.light { --color-up: #0d9488; --color-down: #e11d48; --accent: #059669; --color-warn: #b45309; }
+
+@keyframes flash-up   { 0% { background: color-mix(in srgb, var(--color-up) 28%, transparent); }   100% { background: transparent; } }
+@keyframes flash-down { 0% { background: color-mix(in srgb, var(--color-down) 28%, transparent); } 100% { background: transparent; } }
+.flash-up   { animation: flash-up 0.7s ease-out; }
+.flash-down { animation: flash-down 0.7s ease-out; }
+
+.seg {
+  display: inline-flex; padding: 3px; gap: 2px; border-radius: 10px;
+  background: var(--bg-stat); border: 1px solid var(--border-base);
+}
+.seg > button {
+  padding: 4px 10px; border-radius: 7px; font-size: 12px; font-weight: 600;
+  color: var(--text-muted); transition: all .15s; cursor: pointer; background: transparent; border: 0;
+}
+.seg > button:hover { color: var(--text-primary); }
+.seg > button[aria-pressed="true"] {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent);
+}
+
+.kbd {
+  display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 4px;
+  font: 600 10px/1 ui-monospace, monospace; border-radius: 5px;
+  color: var(--text-muted); background: var(--bg-stat); border: 1px solid var(--border-strong);
+}
+
+
+/* ══════════════════════════════════════════════════════════
+   THÈME CLAIR — compatibilité des composants à couleurs Tailwind
+   Les composants historiques utilisent des classes « sombres »
+   (text-white, bg-gray-800, text-emerald-300…). Tailwind v4 compile
+   ces classes en var(--color-*) : on remappe la palette en mode clair
+   → gris inversés, blanc = encre, teintes claires assombries (contraste).
+══════════════════════════════════════════════════════════ */
+.light {
+  --color-white: #0f172a;
+  --color-gray-950: #f8fafc; --color-gray-900: #ffffff; --color-gray-800: #f1f5f9; --color-gray-700: #e2e8f0; --color-gray-600: #94a3b8; --color-gray-500: #64748b; --color-gray-400: #475569; --color-gray-300: #334155; --color-gray-200: #1e293b; --color-gray-100: #0f172a; --color-gray-50: #020617;
+  --color-zinc-950: #f8fafc; --color-zinc-900: #ffffff; --color-zinc-800: #f1f5f9; --color-zinc-700: #e2e8f0; --color-zinc-600: #94a3b8; --color-zinc-500: #64748b; --color-zinc-400: #475569; --color-zinc-300: #334155; --color-zinc-200: #1e293b; --color-zinc-100: #0f172a; --color-zinc-50: #020617;
+  --color-slate-950: #f8fafc; --color-slate-900: #ffffff; --color-slate-800: #f1f5f9; --color-slate-700: #e2e8f0; --color-slate-600: #94a3b8; --color-slate-500: #64748b; --color-slate-400: #475569; --color-slate-300: #334155; --color-slate-200: #1e293b; --color-slate-100: #0f172a; --color-slate-50: #020617;
+  --color-neutral-950: #f8fafc; --color-neutral-900: #ffffff; --color-neutral-800: #f1f5f9; --color-neutral-700: #e2e8f0; --color-neutral-600: #94a3b8; --color-neutral-500: #64748b; --color-neutral-400: #475569; --color-neutral-300: #334155; --color-neutral-200: #1e293b; --color-neutral-100: #0f172a; --color-neutral-50: #020617;
+  --color-stone-950: #f8fafc; --color-stone-900: #ffffff; --color-stone-800: #f1f5f9; --color-stone-700: #e2e8f0; --color-stone-600: #94a3b8; --color-stone-500: #64748b; --color-stone-400: #475569; --color-stone-300: #334155; --color-stone-200: #1e293b; --color-stone-100: #0f172a; --color-stone-50: #020617;
+  --color-red-200: var(--color-red-800); --color-red-300: var(--color-red-700); --color-red-400: var(--color-red-600);
+  --color-rose-200: var(--color-rose-800); --color-rose-300: var(--color-rose-700); --color-rose-400: var(--color-rose-600);
+  --color-orange-200: var(--color-orange-800); --color-orange-300: var(--color-orange-700); --color-orange-400: var(--color-orange-600);
+  --color-amber-200: var(--color-amber-800); --color-amber-300: var(--color-amber-700); --color-amber-400: var(--color-amber-600);
+  --color-yellow-200: var(--color-yellow-800); --color-yellow-300: var(--color-yellow-700); --color-yellow-400: var(--color-yellow-600);
+  --color-lime-200: var(--color-lime-800); --color-lime-300: var(--color-lime-700); --color-lime-400: var(--color-lime-600);
+  --color-green-200: var(--color-green-800); --color-green-300: var(--color-green-700); --color-green-400: var(--color-green-600);
+  --color-emerald-200: var(--color-emerald-800); --color-emerald-300: var(--color-emerald-700); --color-emerald-400: var(--color-emerald-600);
+  --color-teal-200: var(--color-teal-800); --color-teal-300: var(--color-teal-700); --color-teal-400: var(--color-teal-600);
+  --color-cyan-200: var(--color-cyan-800); --color-cyan-300: var(--color-cyan-700); --color-cyan-400: var(--color-cyan-600);
+  --color-sky-200: var(--color-sky-800); --color-sky-300: var(--color-sky-700); --color-sky-400: var(--color-sky-600);
+  --color-blue-200: var(--color-blue-800); --color-blue-300: var(--color-blue-700); --color-blue-400: var(--color-blue-600);
+  --color-indigo-200: var(--color-indigo-800); --color-indigo-300: var(--color-indigo-700); --color-indigo-400: var(--color-indigo-600);
+  --color-violet-200: var(--color-violet-800); --color-violet-300: var(--color-violet-700); --color-violet-400: var(--color-violet-600);
+  --color-purple-200: var(--color-purple-800); --color-purple-300: var(--color-purple-700); --color-purple-400: var(--color-purple-600);
+  --color-fuchsia-200: var(--color-fuchsia-800); --color-fuchsia-300: var(--color-fuchsia-700); --color-fuchsia-400: var(--color-fuchsia-600);
+  --color-pink-200: var(--color-pink-800); --color-pink-300: var(--color-pink-700); --color-pink-400: var(--color-pink-600);
+}
+/* Blanc « réel » quand il le faut (pastilles d'interrupteur, etc.) */
+.light .keep-white { background-color: #ffffff !important; }
+/* Encarts « assombris » des composants historiques → teinte neutre en clair */
+.light .bg-black\/10, .light .bg-black\/20 { background-color: rgba(15, 23, 42, 0.04); }

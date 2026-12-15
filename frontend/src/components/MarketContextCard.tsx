@@ -34,7 +34,7 @@ function LevelBadge({ label, value, color }: { label: string; value: number | nu
 }
 
 export function MarketContextCard() {
-  const { analysis } = useMarketStore()
+  const analysis = useMarketStore(s => s.analysis)
   const ctx = (analysis as any)?.context
 
   if (!ctx) {

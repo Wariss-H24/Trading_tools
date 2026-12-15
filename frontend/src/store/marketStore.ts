@@ -163,7 +163,7 @@ export interface OHLCCandle {
 
 export type Timeframe = '1min' | '5min' | '15min' | '30min' | '1h'
 
-export type AppView = 'home' | 'dashboard' | 'analysis' | 'positions' | 'support'
+export type AppView = 'home' | 'dashboard' | 'terminal' | 'scanner' | 'analysis' | 'positions' | 'history' | 'settings' | 'support'
 
 interface MarketState {
   currentTick: Tick | null
@@ -179,7 +179,7 @@ interface MarketState {
   candles: Record<Timeframe, OHLCCandle[]>
   activeTimeframe: Timeframe
 
-  setTick: (tick: Tick, analysis?: Analysis) => void
+  setTick: (tick: Tick, analysis?: Analysis, liveCandles?: Partial<Record<Timeframe, OHLCCandle>>) => void
   setConnected: (v: boolean) => void
   setError: (e: string | null) => void
   setBaseAmount: (v: number) => void
@@ -188,6 +188,38 @@ interface MarketState {
   setCandlesSnapshot: (data: Record<string, OHLCCandle[]>) => void
   updateCandle: (timeframe: Timeframe, candle: OHLCCandle) => void
   setActiveTimeframe: (tf: Timeframe) => void
+}
+
+const MAX_CANDLES = 500
+
+/**
+ * Applique la bougie en cours de chaque TF. Ne recrée que les listes qui
+ * changent réellement ; renvoie la même référence si rien n'a bougé.
+ */
+function mergeLiveCandles(
+  current: Record<Timeframe, OHLCCandle[]>,
+  live: Partial<Record<Timeframe, OHLCCandle>>,
+): Record<Timeframe, OHLCCandle[]> {
+  let next: Record<Timeframe, OHLCCandle[]> | null = null
+  for (const [tf, candle] of Object.entries(live) as [Timeframe, OHLCCandle][]) {
+    const list = current[tf]
+    if (!list || !candle) continue
+    const lastC = list[list.length - 1]
+    let updated: OHLCCandle[] | null = null
+    if (lastC && lastC.time === candle.time) {
+      if (lastC.close === candle.close && lastC.high === candle.high && lastC.low === candle.low) continue
+      updated = list.slice()
+      updated[updated.length - 1] = candle
+    } else if (!lastC || candle.time > lastC.time) {
+      updated = list.length >= MAX_CANDLES ? list.slice(1) : list.slice()
+      updated.push(candle)
+    }
+    if (updated) {
+      next ??= { ...current }
+      next[tf] = updated
+    }
+  }
+  return next ?? current
 }
 
 export const useMarketStore = create<MarketState>()(
@@ -206,16 +238,21 @@ export const useMarketStore = create<MarketState>()(
       candles: { '1min': [], '5min': [], '15min': [], '30min': [], '1h': [] },
       activeTimeframe: '5min',
 
-  setTick: (tick, analysis) =>
+  setTick: (tick, analysis, liveCandles) =>
     set((state) => {
       const last = state.ticks[state.ticks.length - 1]
-      if (last && last.timestamp === tick.timestamp && last.price === tick.price) {
-        return analysis ? { analysis } : {}
+      const isDup = !!last && last.timestamp === tick.timestamp && last.price === tick.price
+      const patch: Partial<MarketState> = {}
+      if (analysis) patch.analysis = analysis
+      if (liveCandles) {
+        const candles = mergeLiveCandles(state.candles, liveCandles)
+        if (candles !== state.candles) patch.candles = candles
       }
+      if (isDup) return patch
       return {
+        ...patch,
         currentTick: tick,
         ticks: [...state.ticks.slice(-299), tick],
-        analysis: analysis ?? state.analysis,
         // isReady devient true dès qu'on a un tick — ne repasse JAMAIS à false
         isReady: true,
       }
@@ -256,20 +293,8 @@ export const useMarketStore = create<MarketState>()(
   }),
 
   updateCandle: (timeframe, candle) => set((state) => {
-    const list = [...(state.candles[timeframe] ?? [])]
-    const lastIdx = list.length - 1
-    if (lastIdx >= 0 && list[lastIdx].time === candle.time) {
-      // Mettre à jour la bougie existante
-      list[lastIdx] = candle
-    } else if (lastIdx >= 0 && candle.time <= list[lastIdx].time) {
-      // Timestamp identique ou antérieur — ignorer pour éviter les doublons
-      return {}
-    } else {
-      // Nouvelle bougie
-      list.push(candle)
-      if (list.length > 500) list.shift()
-    }
-    return { candles: { ...state.candles, [timeframe]: list } }
+    const candles = mergeLiveCandles(state.candles, { [timeframe]: candle })
+    return candles === state.candles ? {} : { candles }
   }),
 
   setActiveTimeframe: (tf) => set({ activeTimeframe: tf }),

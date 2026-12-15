@@ -176,18 +176,24 @@ function StrategyCard({
 }
 
 export function StrategiesPanel() {
-  const { analysis } = useMarketStore()
+  const analysis = useMarketStore(s => s.analysis)
   const [expanded, setExpanded] = useState<string | null>(null)
 
   const strats = analysis?.strategies as StrategiesData | null | undefined
 
   if (!strats) {
+    // Le moteur saute l'évaluation des stratégies quand le contexte l'interdit
+    // (ex. volatilité extrême) : ne pas laisser croire qu'il manque des données.
+    const m15 = analysis?.timeframes?.['15min']?.candle_count ?? 0
+    const reason = !analysis
+      ? "En attente de la première analyse…"
+      : m15 < 10
+        ? `En attente des bougies M15 (${m15}/10 requises)…`
+        : analysis.signal?.why || 'Conditions de marché défavorables — stratégies non évaluées.'
     return (
       <div className="surface p-5">
         <h3 className="text-zinc-200 font-semibold text-sm mb-2">Stratégies de trading</h3>
-        <p className="text-zinc-500 text-sm text-center py-6">
-          En attente des bougies M15 (≥10 bougies requises)...
-        </p>
+        <p className="text-zinc-500 text-sm text-center py-6 max-w-md mx-auto">{reason}</p>
       </div>
     )
   }
