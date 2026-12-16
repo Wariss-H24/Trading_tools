@@ -9,15 +9,17 @@ function ConfidenceBar({ value, label }: { value: number; label: string }) {
   const minScore = useSettings(s => s.strategies.min_score)
   // Vert : au-dessus du score minimum · ambre : proche (−15) · gris : loin
   const color = value >= minScore ? '#4edea3' : value >= minScore - 15 ? '#fbbf24' : '#6b7280'
+  // Texte : mêmes teintes, assombries en mode clair (lisibilité)
+  const inkColor = value >= minScore ? 'var(--ink-up)' : value >= minScore - 15 ? 'var(--color-warn)' : '#6b7280'
   return (
     <div className="flex flex-col gap-1.5">
       <div className="flex items-center justify-between">
-        <p className="text-[10px] font-bold tracking-[0.12em] uppercase" style={{ color: '#3c4a42' }}>
+        <p className="text-[10px] font-bold tracking-[0.12em] uppercase" style={{ color: 'var(--ink-label)' }}>
           {label}
         </p>
-        <span className="font-mono font-bold text-sm" style={{ color }}>{value}%</span>
+        <span className="font-mono font-bold text-sm" style={{ color: inkColor }}>{value}%</span>
       </div>
-      <div className="rounded-full overflow-hidden" style={{ height: 5, background: 'rgba(255,255,255,0.07)' }}>
+      <div className="rounded-full overflow-hidden" style={{ height: 5, background: 'var(--line-07)' }}>
         <div
           className="h-full rounded-full"
           style={{ width: `${value}%`, background: `linear-gradient(90deg, ${color}, ${color}66)`, transition: 'width 0.6s ease' }}
@@ -36,14 +38,14 @@ function fmtDelta(d: number) {
 
 function OrderCard({ order }: { order: PendingOrder }) {
   const isBuy      = order.direction === 'BUY'
-  const dirColor   = isBuy ? '#4edea3' : '#f87171'
+  const dirColor   = isBuy ? 'var(--ink-up)' : 'var(--ink-down)'
   const dirBg      = isBuy ? 'rgba(78,222,163,0.15)'  : 'rgba(239,68,68,0.15)'
   const dirBorder  = isBuy ? 'rgba(78,222,163,0.35)'  : 'rgba(239,68,68,0.35)'
-  const cardBorder = order.proximity_alert ? 'rgba(251,191,36,0.35)' : 'rgba(255,255,255,0.08)'
+  const cardBorder = order.proximity_alert ? 'rgba(251,191,36,0.35)' : 'var(--line-07)'
   const against    = order.conditions_against ?? []
 
   return (
-    <div className="rounded-2xl p-5 space-y-4" style={{ background: '#161b22', border: `1px solid ${cardBorder}` }}>
+    <div className="rounded-2xl p-5 space-y-4" style={{ background: 'var(--card-deep)', border: `1px solid ${cardBorder}` }}>
 
       {/* ── Row 1 : header ── */}
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -61,13 +63,13 @@ function OrderCard({ order }: { order: PendingOrder }) {
         {order.proximity_alert ? (
           <span
             className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold animate-pulse"
-            style={{ background: 'rgba(251,191,36,0.12)', color: '#fbbf24', border: '1px solid rgba(251,191,36,0.3)' }}
+            style={{ background: 'rgba(251,191,36,0.12)', color: 'var(--color-warn)', border: '1px solid rgba(251,191,36,0.3)' }}
           >
             <IconBell size={12} />
             Proche
           </span>
         ) : (
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px]" style={{ color: '#3c4a42', border: '1px solid rgba(255,255,255,0.06)' }}>
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px]" style={{ color: 'var(--ink-label)', border: '1px solid var(--line-06)' }}>
             <IconBell size={12} />
             En attente
           </span>
@@ -78,11 +80,11 @@ function OrderCard({ order }: { order: PendingOrder }) {
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-start">
         {/* Gauche */}
         <div>
-          <p className="text-[10px] font-bold tracking-[0.12em] uppercase mb-1" style={{ color: '#3c4a42' }}>Prix cible</p>
+          <p className="text-[10px] font-bold tracking-[0.12em] uppercase mb-1" style={{ color: 'var(--ink-label)' }}>Prix cible</p>
           <p className="font-mono font-black leading-none mb-3" style={{ fontSize: 'clamp(22px,5vw,32px)', color: dirColor }}>
             {order.target_price.toFixed(4)}
           </p>
-          <p className="text-[10px] font-bold tracking-[0.12em] uppercase mb-0.5" style={{ color: '#3c4a42' }}>Distance</p>
+          <p className="text-[10px] font-bold tracking-[0.12em] uppercase mb-0.5" style={{ color: 'var(--ink-label)' }}>Distance</p>
           <p className="font-mono text-sm text-zinc-300 flex items-center gap-1.5 flex-wrap">
             <span style={{ color: dirColor }}>
               {isBuy ? <IconArrowDown size={13} /> : <IconArrowUp size={13} />}
@@ -108,19 +110,19 @@ function OrderCard({ order }: { order: PendingOrder }) {
 
       {/* ── Plan de sortie si l'analyse confirme ── */}
       {order.take_profit != null && order.stop_loss != null && (
-        <div className="rounded-xl px-4 py-3" style={{ background: 'rgba(0,0,0,0.25)', border: '1px solid rgba(255,255,255,0.06)' }}>
-          <p className="text-[10px] font-bold tracking-[0.12em] uppercase mb-2" style={{ color: '#3c4a42' }}>
+        <div className="rounded-xl px-4 py-3" style={{ background: 'var(--inset)', border: '1px solid var(--line-06)' }}>
+          <p className="text-[10px] font-bold tracking-[0.12em] uppercase mb-2" style={{ color: 'var(--ink-label)' }}>
             Si l'analyse confirme l'entrée à ce niveau
           </p>
           <div className="grid grid-cols-3 gap-3">
             <div>
               <p className="text-[10px] uppercase tracking-wider text-zinc-500">Take Profit</p>
-              <p className="font-mono font-bold text-sm" style={{ color: '#4edea3' }}>{order.take_profit.toFixed(4)}</p>
+              <p className="font-mono font-bold text-sm" style={{ color: 'var(--ink-up)' }}>{order.take_profit.toFixed(4)}</p>
               <p className="font-mono text-[11px] text-zinc-500">{fmtDelta(order.take_profit - order.target_price)}</p>
             </div>
             <div>
               <p className="text-[10px] uppercase tracking-wider text-zinc-500">Stop Loss</p>
-              <p className="font-mono font-bold text-sm" style={{ color: '#f87171' }}>{order.stop_loss.toFixed(4)}</p>
+              <p className="font-mono font-bold text-sm" style={{ color: 'var(--ink-down)' }}>{order.stop_loss.toFixed(4)}</p>
               <p className="font-mono text-[11px] text-zinc-500">{fmtDelta(order.stop_loss - order.target_price)}</p>
             </div>
             <div>
@@ -148,7 +150,7 @@ function OrderCard({ order }: { order: PendingOrder }) {
             <div className="space-y-3">
               {order.conditions_at_target.length > 0 && (
                 <div>
-                  <p className="text-[10px] font-bold tracking-[0.12em] uppercase mb-2" style={{ color: '#3c4a42' }}>
+                  <p className="text-[10px] font-bold tracking-[0.12em] uppercase mb-2" style={{ color: 'var(--ink-label)' }}>
                     Conditions à ce niveau :
                   </p>
                   <ul className="space-y-1.5">
@@ -163,7 +165,7 @@ function OrderCard({ order }: { order: PendingOrder }) {
               )}
               {against.length > 0 && (
                 <div>
-                  <p className="text-[10px] font-bold tracking-[0.12em] uppercase mb-2" style={{ color: '#3c4a42' }}>
+                  <p className="text-[10px] font-bold tracking-[0.12em] uppercase mb-2" style={{ color: 'var(--ink-label)' }}>
                     Points de vigilance :
                   </p>
                   <ul className="space-y-1.5">
@@ -183,7 +185,7 @@ function OrderCard({ order }: { order: PendingOrder }) {
           {order.rationale && (
             <div
               className="rounded-xl px-4 py-3 flex items-start gap-2"
-              style={{ background: 'rgba(0,0,0,0.3)', border: '1px solid rgba(255,255,255,0.05)' }}
+              style={{ background: 'var(--inset)', border: '1px solid var(--line-05)' }}
             >
               <span className="text-zinc-600 shrink-0 mt-0.5">
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -244,7 +246,7 @@ export function PendingOrdersCard() {
             Attendre — Prix cibles recommandés
           </h3>
           <p className="text-zinc-500 text-xs mt-1 flex items-center gap-1.5 flex-wrap">
-            <span style={{ color: '#4edea3' }}>
+            <span style={{ color: 'var(--ink-up)' }}>
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                 <circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/>
               </svg>
@@ -257,7 +259,7 @@ export function PendingOrdersCard() {
         {hasProximity && (
           <span
             className="self-start sm:shrink-0 inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold animate-pulse"
-            style={{ background: 'rgba(251,191,36,0.1)', color: '#fbbf24', border: '1px solid rgba(251,191,36,0.3)' }}
+            style={{ background: 'rgba(251,191,36,0.1)', color: 'var(--color-warn)', border: '1px solid rgba(251,191,36,0.3)' }}
           >
             <IconBell size={13} />
             Niveau proche détecté

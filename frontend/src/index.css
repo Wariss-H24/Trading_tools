@@ -35,6 +35,29 @@
   --shadow-surface: 0 1px 0 0 rgba(255,255,255,0.04) inset, 0 8px 32px rgba(0,0,0,0.40);
   --shadow-raised:  0 1px 0 0 rgba(255,255,255,0.06) inset, 0 12px 40px rgba(0,0,0,0.45);
 
+  /* Page d'accueil (vitrine) */
+  --home-bg:      #0a0a0a;
+  --home-bg-2:    #0e0e0e;
+  --home-card:    rgba(14,17,16,0.92);
+  --home-chip:    #2a2a2a;
+  --home-text:    #e5e2e1;
+  --home-muted:   #bbcabf;
+  --home-faint:   #3c4a42;
+  --home-accent:  #4edea3;
+  --ink-up:      #4edea3;
+  --ink-label:   #3c4a42;
+  --card-deep:   #161b22;
+  --inset:       rgba(0,0,0,0.28);
+  --ink-down:    #f87171;
+  --line-02: rgba(255,255,255,0.02);
+  --line-03: rgba(255,255,255,0.03);
+  --line-05: rgba(255,255,255,0.05);
+  --line-06: rgba(255,255,255,0.06);
+  --line-07: rgba(255,255,255,0.07);
+  --line-10: rgba(255,255,255,0.1);
+  --line-15: rgba(255,255,255,0.15);
+  --line-20: rgba(255,255,255,0.2);
+
   /* App gradient */
   --app-gradient:
     radial-gradient(ellipse 900px 500px at 15% 0%,  rgba(34,211,238,0.08),  transparent 65%),
@@ -70,6 +93,28 @@
   --text-secondary:   #475569;   /* slate-600 */
   --text-muted:       #64748b;   /* slate-500 */
   --text-faint:       #94a3b8;   /* slate-400 */
+
+  --home-bg:      #f4f7f6;
+  --home-bg-2:    #ffffff;
+  --home-card:    #ffffff;
+  --home-chip:    #e2e8f0;
+  --home-text:    #0f172a;
+  --home-muted:   #475569;
+  --home-faint:   #94a3b8;
+  --home-accent:  #047857;
+  --ink-up:      #047857;
+  --ink-label:   #64748b;
+  --card-deep:   #ffffff;
+  --inset:       rgba(15,23,42,0.035);
+  --ink-down:    #be123c;
+  --line-02: rgba(15,23,42,0.02);
+  --line-03: rgba(15,23,42,0.03);
+  --line-05: rgba(15,23,42,0.06);
+  --line-06: rgba(15,23,42,0.06);
+  --line-07: rgba(15,23,42,0.08);
+  --line-10: rgba(15,23,42,0.12);
+  --line-15: rgba(15,23,42,0.18);
+  --line-20: rgba(15,23,42,0.22);
 
   --shadow-surface: 0 1px 0 0 rgba(255,255,255,0.9) inset, 0 4px 16px rgba(0,0,0,0.08);
   --shadow-raised:  0 1px 0 0 rgba(255,255,255,0.9) inset, 0 8px 24px rgba(0,0,0,0.10);

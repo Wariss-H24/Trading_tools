@@ -79,7 +79,7 @@ function LiveTicker() {
   if (loading) return (
     <div className="ticker-wrap py-3 flex items-center justify-center gap-2">
       <span className="w-3 h-3 border-2 border-emerald-400/60 border-t-transparent rounded-full animate-spin" />
-      <span className="text-xs font-mono" style={{ color: '#bbcabf' }}>
+      <span className="text-xs font-mono" style={{ color: 'var(--home-muted)' }}>
         {isOffline ? 'Connexion requise…' : 'Chargement des prix…'}
       </span>
     </div>
@@ -89,7 +89,7 @@ function LiveTicker() {
   return (
     <div>
       {isOffline && lastUpdatedLabel && (
-        <div className="py-1 text-center text-[11px] font-mono" style={{ color: '#bbcabf' }}>
+        <div className="py-1 text-center text-[11px] font-mono" style={{ color: 'var(--home-muted)' }}>
           Hors-ligne · dernière mise à jour {lastUpdatedLabel}
         </div>
       )}
@@ -97,7 +97,7 @@ function LiveTicker() {
         <div className="ticker-move inline-flex" style={{ animationDuration: '90s' }}>
           {items.map((item, i) => {
             const up = item.change_pct >= 0
-            const col = up ? '#4edea3' : '#f87171'
+            const col = up ? 'var(--ink-up)' : 'var(--ink-down)'
             return (
               <span key={i} className="inline-flex items-center gap-2 px-8 shrink-0 font-mono text-xs">
                 <span className="font-bold tracking-wide" style={{ color: col }}>{item.label}</span>
@@ -105,7 +105,7 @@ function LiveTicker() {
                 <span className="font-semibold" style={{ color: col }}>
                   ({up ? '+' : ''}{item.change_pct.toFixed(2)}%)
                 </span>
-                <span style={{ color: '#3c4a42' }} className="mx-1">·</span>
+                <span style={{ color: 'var(--home-faint)' }} className="mx-1">·</span>
               </span>
             )
           })}
@@ -182,8 +182,8 @@ export function HomeView({ onNavigate }: { onNavigate: (view: AppView) => void }
 
   return (
     <div
-      className="relative -mx-4 sm:-mx-6"
-      style={{ fontFamily: 'Inter, sans-serif', color: '#e5e2e1', background: '#0a0a0a' }}
+      className="relative overflow-x-clip"
+      style={{ fontFamily: 'Inter, sans-serif', color: 'var(--home-text)', background: 'var(--home-bg)' }}
     >
       {/* Google Fonts */}
       <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -210,7 +210,7 @@ export function HomeView({ onNavigate }: { onNavigate: (view: AppView) => void }
             {/* Badge */}
             <div
               className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full text-xs font-bold tracking-widest"
-              style={{ border: '1px solid rgba(78,222,163,0.4)', background: 'rgba(78,222,163,0.1)', color: '#4edea3', fontFamily: 'JetBrains Mono, monospace', letterSpacing: '0.05em' }}
+              style={{ border: '1px solid rgba(78,222,163,0.4)', background: 'rgba(78,222,163,0.1)', color: 'var(--home-accent)', fontFamily: 'JetBrains Mono, monospace', letterSpacing: '0.05em' }}
             >
               <MatIcon name="auto_awesome" fill={1} className="text-[18px]" />
               AI SIGNAL COPILOT
@@ -219,14 +219,14 @@ export function HomeView({ onNavigate }: { onNavigate: (view: AppView) => void }
             {/* Headline */}
             <h1
               className="leading-tight"
-              style={{ fontSize: 'clamp(2rem, 5vw, 4rem)', fontWeight: 800, letterSpacing: '-0.03em', color: '#e5e2e1', lineHeight: 1.15 }}
+              style={{ fontSize: 'clamp(2rem, 5vw, 4rem)', fontWeight: 800, letterSpacing: '-0.03em', color: 'var(--home-text)', lineHeight: 1.15 }}
             >
               Votre copilote IA pour des{' '}
-              <span style={{ color: '#4edea3' }}>signaux de précision</span>
+              <span style={{ color: 'var(--home-accent)' }}>signaux de précision</span>
             </h1>
 
             {/* Subtitle */}
-            <p style={{ color: '#bbcabf', fontSize: 18, lineHeight: '28px', maxWidth: 480 }}>
+            <p style={{ color: 'var(--home-muted)', fontSize: 18, lineHeight: '28px', maxWidth: 480 }}>
               Un assistant d'analyse pour indices synthétiques : contexte marché, multi-timeframes, confirmation et zones clés (FVG).
               <br />
               <span style={{ fontFamily: 'JetBrains Mono, monospace', fontSize: 12, letterSpacing: '0.07em', opacity: 0.65 }}>
@@ -251,11 +251,11 @@ export function HomeView({ onNavigate }: { onNavigate: (view: AppView) => void }
               <a
                 href="#flow"
                 style={{
-                  border: '1px solid rgba(255,255,255,0.15)', padding: '16px 32px', borderRadius: 12,
-                  fontWeight: 700, fontSize: 16, color: '#e5e2e1', textDecoration: 'none',
+                  border: '1px solid var(--line-15)', padding: '16px 32px', borderRadius: 12,
+                  fontWeight: 700, fontSize: 16, color: 'var(--home-text)', textDecoration: 'none',
                   transition: 'all 0.3s', display: 'inline-block',
                 }}
-                onMouseEnter={e => { (e.currentTarget as HTMLAnchorElement).style.background = 'rgba(255,255,255,0.06)' }}
+                onMouseEnter={e => { (e.currentTarget as HTMLAnchorElement).style.background = 'var(--line-06)' }}
                 onMouseLeave={e => { (e.currentTarget as HTMLAnchorElement).style.background = 'transparent' }}
               >
                 Voir le Flux de Décision
@@ -278,10 +278,10 @@ export function HomeView({ onNavigate }: { onNavigate: (view: AppView) => void }
         {/* ── Decision Flow ───────────────────────────────────────────────────── */}
         <section id="flow" className="max-w-7xl mx-auto px-4 sm:px-8 py-16 sm:py-24 space-y-12 sm:space-y-16">
           <div className="text-center space-y-4">
-            <h2 style={{ fontSize: 'clamp(1.5rem, 3vw, 2.5rem)', fontWeight: 700, letterSpacing: '-0.02em', color: '#e5e2e1' }}>
+            <h2 style={{ fontSize: 'clamp(1.5rem, 3vw, 2.5rem)', fontWeight: 700, letterSpacing: '-0.02em', color: 'var(--home-text)' }}>
               Le Flux de Décision en 6 Étapes
             </h2>
-            <p style={{ color: '#bbcabf', fontSize: 16 }}>Comment l'IA valide chaque opportunité avant de la présenter.</p>
+            <p style={{ color: 'var(--home-muted)', fontSize: 16 }}>Comment l'IA valide chaque opportunité avant de la présenter.</p>
           </div>
 
           {/* Desktop : timeline horizontale / Mobile : grille 2 colonnes */}
@@ -297,17 +297,17 @@ export function HomeView({ onNavigate }: { onNavigate: (view: AppView) => void }
                   <div
                     className="w-12 h-12 rounded-full glass-card flex items-center justify-center relative z-10 text-[22px]"
                     style={{
-                      border: i === 0 ? '1px solid rgba(78,222,163,0.5)' : '1px solid rgba(255,255,255,0.1)',
-                      background: '#0a0a0a',
-                      color: '#4edea3',
+                      border: i === 0 ? '1px solid rgba(78,222,163,0.5)' : '1px solid var(--line-10)',
+                      background: 'var(--home-bg)',
+                      color: 'var(--home-accent)',
                       animation: i === 0 ? 'pulse-emerald 2s cubic-bezier(0.4,0,0.6,1) infinite' : undefined,
                     }}
                   >
                     <MatIcon name={step.icon} />
                   </div>
                   <div className="space-y-1">
-                    <h3 style={{ fontWeight: 700, color: '#e5e2e1', fontSize: 13 }}>{step.n}. {step.title}</h3>
-                    <p style={{ color: '#bbcabf', fontSize: 11, fontFamily: 'JetBrains Mono, monospace' }}>{step.desc}</p>
+                    <h3 style={{ fontWeight: 700, color: 'var(--home-text)', fontSize: 13 }}>{step.n}. {step.title}</h3>
+                    <p style={{ color: 'var(--home-muted)', fontSize: 11, fontFamily: 'JetBrains Mono, monospace' }}>{step.desc}</p>
                   </div>
                 </div>
               ))}
@@ -318,10 +318,10 @@ export function HomeView({ onNavigate }: { onNavigate: (view: AppView) => void }
         {/* ── Arsenal ─────────────────────────────────────────────────────────── */}
         <section className="max-w-7xl mx-auto px-4 sm:px-8 py-12 sm:py-16 space-y-10 sm:space-y-16">
           <div className="text-center space-y-4">
-            <h2 style={{ fontSize: 'clamp(1.75rem, 3vw, 2.5rem)', fontWeight: 700, letterSpacing: '-0.02em', color: '#e5e2e1' }}>
+            <h2 style={{ fontSize: 'clamp(1.75rem, 3vw, 2.5rem)', fontWeight: 700, letterSpacing: '-0.02em', color: 'var(--home-text)' }}>
               Arsenal de Précision
             </h2>
-            <p style={{ color: '#bbcabf', fontSize: 16 }}>Conçu pour maximiser la justesse des signaux et sécuriser l'approche.</p>
+            <p style={{ color: 'var(--home-muted)', fontSize: 16 }}>Conçu pour maximiser la justesse des signaux et sécuriser l'approche.</p>
           </div>
 
           <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -329,20 +329,20 @@ export function HomeView({ onNavigate }: { onNavigate: (view: AppView) => void }
               <GlassCard key={card.title} className="p-6 flex flex-col gap-4">
                 <div
                   className="w-12 h-12 rounded-xl flex items-center justify-center text-[22px]"
-                  style={{ background: 'rgba(78,222,163,0.1)', border: '1px solid rgba(78,222,163,0.2)', color: '#4edea3' }}
+                  style={{ background: 'rgba(78,222,163,0.1)', border: '1px solid rgba(78,222,163,0.2)', color: 'var(--home-accent)' }}
                 >
                   <MatIcon name={card.icon} />
                 </div>
                 <div className="space-y-2">
-                  <h3 style={{ fontWeight: 700, fontSize: 20, color: '#e5e2e1' }}>{card.title}</h3>
-                  <p style={{ color: '#bbcabf', fontSize: 16, lineHeight: '24px' }}>{card.desc}</p>
+                  <h3 style={{ fontWeight: 700, fontSize: 20, color: 'var(--home-text)' }}>{card.title}</h3>
+                  <p style={{ color: 'var(--home-muted)', fontSize: 16, lineHeight: '24px' }}>{card.desc}</p>
                 </div>
                 {card.tags.length > 0 && (
                   <div className="mt-auto flex flex-wrap gap-2">
                     {card.tags.map(tag => (
                       <span
                         key={tag}
-                        style={{ padding: '2px 8px', borderRadius: 4, background: '#2a2a2a', color: '#4edea3', fontSize: 10, fontWeight: 700, letterSpacing: '0.1em' }}
+                        style={{ padding: '2px 8px', borderRadius: 4, background: 'var(--home-chip)', color: 'var(--home-accent)', fontSize: 10, fontWeight: 700, letterSpacing: '0.1em' }}
                       >
                         {tag}
                       </span>
@@ -357,31 +357,31 @@ export function HomeView({ onNavigate }: { onNavigate: (view: AppView) => void }
         {/* ── Pricing ─────────────────────────────────────────────────────────── */}
         <section id="pricing" className="max-w-7xl mx-auto px-4 sm:px-8 py-24 space-y-16">
           <div className="text-center space-y-4">
-            <h2 style={{ fontSize: 'clamp(1.75rem, 3vw, 2.5rem)', fontWeight: 700, letterSpacing: '-0.02em', color: '#e5e2e1' }}>
+            <h2 style={{ fontSize: 'clamp(1.75rem, 3vw, 2.5rem)', fontWeight: 700, letterSpacing: '-0.02em', color: 'var(--home-text)' }}>
               Activez votre Copilote
             </h2>
-            <p style={{ color: '#bbcabf', fontSize: 16 }}>Choisissez le niveau d'assistance qui vous convient.</p>
+            <p style={{ color: 'var(--home-muted)', fontSize: 16 }}>Choisissez le niveau d'assistance qui vous convient.</p>
           </div>
 
           <div className="flex justify-center mt-8">
             {/* Free */}
             <GlassCard className="p-8 rounded-3xl space-y-8 w-full max-w-sm">
               <div className="text-center space-y-2">
-                <span style={{ color: '#bbcabf', fontFamily: 'JetBrains Mono, monospace', fontSize: 14, fontWeight: 500 }}>EXPLORATEUR</span>
-                <h3 style={{ fontSize: 36, fontWeight: 700, color: '#e5e2e1', letterSpacing: '-0.02em' }}>GRATUIT</h3>
+                <span style={{ color: 'var(--home-muted)', fontFamily: 'JetBrains Mono, monospace', fontSize: 14, fontWeight: 500 }}>EXPLORATEUR</span>
+                <h3 style={{ fontSize: 36, fontWeight: 700, color: 'var(--home-text)', letterSpacing: '-0.02em' }}>GRATUIT</h3>
               </div>
               <ul className="space-y-3">
                 {['Dashboard live', 'Flux de décision', 'Alertes avancées'].map(f => (
-                  <li key={f} className="flex items-center gap-3" style={{ color: '#bbcabf', fontSize: 15 }}>
-                    <MatIcon name="check_circle" className="text-sm" style={{ color: '#4edea3' } as React.CSSProperties} />
+                  <li key={f} className="flex items-center gap-3" style={{ color: 'var(--home-muted)', fontSize: 15 }}>
+                    <MatIcon name="check_circle" className="text-sm" style={{ color: 'var(--home-accent)' } as React.CSSProperties} />
                     {f}
                   </li>
                 ))}
               </ul>
               <button
                 onClick={() => onNavigate('dashboard')}
-                style={{ width: '100%', padding: '14px', borderRadius: 12, border: '1px solid rgba(255,255,255,0.2)', background: 'transparent', color: '#e5e2e1', fontWeight: 700, fontSize: 15, cursor: 'pointer', transition: 'all 0.3s' }}
-                onMouseEnter={e => (e.currentTarget.style.background = 'rgba(255,255,255,0.06)')}
+                style={{ width: '100%', padding: '14px', borderRadius: 12, border: '1px solid var(--line-20)', background: 'transparent', color: 'var(--home-text)', fontWeight: 700, fontSize: 15, cursor: 'pointer', transition: 'all 0.3s' }}
+                onMouseEnter={e => (e.currentTarget.style.background = 'var(--line-06)')}
                 onMouseLeave={e => (e.currentTarget.style.background = 'transparent')}
               >
                 Commencer
@@ -399,9 +399,9 @@ export function HomeView({ onNavigate }: { onNavigate: (view: AppView) => void }
               Populaire
             </div>
             <div className="text-center space-y-2">
-              <span style={{ color: '#bbcabf', fontFamily: 'JetBrains Mono, monospace', fontSize: 14, fontWeight: 500 }}>PRO</span>
-              <h3 style={{ fontSize: 42, fontWeight: 700, color: '#e5e2e1', letterSpacing: '-0.02em' }}>
-                5€<span style={{ fontSize: 16, fontWeight: 400, color: '#bbcabf' }}>/mois</span>
+              <span style={{ color: 'var(--home-muted)', fontFamily: 'JetBrains Mono, monospace', fontSize: 14, fontWeight: 500 }}>PRO</span>
+              <h3 style={{ fontSize: 42, fontWeight: 700, color: 'var(--home-text)', letterSpacing: '-0.02em' }}>
+                5€<span style={{ fontSize: 16, fontWeight: 400, color: 'var(--home-muted)' }}>/mois</span>
               </h3>
             </div>
             <button disabled style={{ width: '100%', padding: '16px', borderRadius: 12, background: 'rgba(78,222,163,0.2)', color: '#6b7280', fontWeight: 700, fontSize: 16, cursor: 'not-allowed', border: 'none' }}>
@@ -411,12 +411,12 @@ export function HomeView({ onNavigate }: { onNavigate: (view: AppView) => void }
 
           <GlassCard className="p-8 rounded-3xl space-y-8 opacity-60">
             <div className="text-center space-y-2">
-              <span style={{ color: '#bbcabf', fontFamily: 'JetBrains Mono, monospace', fontSize: 14, fontWeight: 500 }}>INSTITUTIONNEL</span>
-              <h3 style={{ fontSize: 36, fontWeight: 700, color: '#e5e2e1', letterSpacing: '-0.02em' }}>
-                51€<span style={{ fontSize: 16, fontWeight: 400, color: '#bbcabf' }}>/an</span>
+              <span style={{ color: 'var(--home-muted)', fontFamily: 'JetBrains Mono, monospace', fontSize: 14, fontWeight: 500 }}>INSTITUTIONNEL</span>
+              <h3 style={{ fontSize: 36, fontWeight: 700, color: 'var(--home-text)', letterSpacing: '-0.02em' }}>
+                51€<span style={{ fontSize: 16, fontWeight: 400, color: 'var(--home-muted)' }}>/an</span>
               </h3>
             </div>
-            <button disabled style={{ width: '100%', padding: '14px', borderRadius: 12, border: '1px solid rgba(255,255,255,0.1)', background: 'transparent', color: '#6b7280', fontWeight: 700, fontSize: 15, cursor: 'not-allowed' }}>
+            <button disabled style={{ width: '100%', padding: '14px', borderRadius: 12, border: '1px solid var(--line-10)', background: 'transparent', color: '#6b7280', fontWeight: 700, fontSize: 15, cursor: 'not-allowed' }}>
               Accès annuel
             </button>
           </GlassCard>
@@ -427,10 +427,10 @@ export function HomeView({ onNavigate }: { onNavigate: (view: AppView) => void }
         {/* ── CTA Final ───────────────────────────────────────────────────────── */}
         <section className="max-w-3xl mx-auto px-4 sm:px-8 py-16 sm:py-24 text-center space-y-8 sm:space-y-12">
           <div className="space-y-4">
-            <h2 style={{ fontSize: 'clamp(1.75rem, 3vw, 2.5rem)', fontWeight: 700, letterSpacing: '-0.02em', color: '#e5e2e1' }}>
+            <h2 style={{ fontSize: 'clamp(1.75rem, 3vw, 2.5rem)', fontWeight: 700, letterSpacing: '-0.02em', color: 'var(--home-text)' }}>
               Recevez vos premiers signaux aujourd'hui
             </h2>
-            <p style={{ color: '#bbcabf', fontSize: 16 }}>
+            <p style={{ color: 'var(--home-muted)', fontSize: 16 }}>
               Validez vos décisions avec un flux de confluence clair et une interface pensée pour l'exécution.
             </p>
           </div>
@@ -446,7 +446,7 @@ export function HomeView({ onNavigate }: { onNavigate: (view: AppView) => void }
           >
             Ouvrir le Dashboard
           </button>
-          <p style={{ color: '#bbcabf', fontSize: 12, opacity: 0.6, fontStyle: 'italic' }}>
+          <p style={{ color: 'var(--home-muted)', fontSize: 12, opacity: 0.6, fontStyle: 'italic' }}>
             Pas de carte requise. Aucun dépôt de fonds nécessaire.
           </p>
         </section>
@@ -454,24 +454,24 @@ export function HomeView({ onNavigate }: { onNavigate: (view: AppView) => void }
         {/* ── Footer ──────────────────────────────────────────────────────────── */}
         <footer
           className="border-t"
-          style={{ background: '#0e0e0e', borderColor: 'rgba(60,74,66,0.3)', padding: '48px 0' }}
+          style={{ background: 'var(--home-bg-2)', borderColor: 'var(--line-10)', padding: '48px 0' }}
         >
           <div className="flex flex-col md:flex-row justify-between items-center gap-4 max-w-7xl mx-auto px-8">
-            <div style={{ fontWeight: 700, fontSize: 20, color: '#e5e2e1' }}>Trading Tools</div>
+            <div style={{ fontWeight: 700, fontSize: 20, color: 'var(--home-text)' }}>Trading Tools</div>
             <div className="flex gap-8">
               {['Dashboard', 'Analyse', 'Positions'].map(l => (
                 <button
                   key={l}
                   onClick={() => onNavigate(l.toLowerCase() as AppView)}
-                  style={{ color: '#bbcabf', fontSize: 12, fontFamily: 'JetBrains Mono, monospace', background: 'none', border: 'none', cursor: 'pointer', transition: 'color 0.2s' }}
-                  onMouseEnter={e => (e.currentTarget.style.color = '#4edea3')}
-                  onMouseLeave={e => (e.currentTarget.style.color = '#bbcabf')}
+                  style={{ color: 'var(--home-muted)', fontSize: 12, fontFamily: 'JetBrains Mono, monospace', background: 'none', border: 'none', cursor: 'pointer', transition: 'color 0.2s' }}
+                  onMouseEnter={e => (e.currentTarget.style.color = 'var(--home-accent)')}
+                  onMouseLeave={e => (e.currentTarget.style.color = 'var(--home-muted)')}
                 >
                   {l}
                 </button>
               ))}
             </div>
-            <p style={{ color: '#bbcabf', fontSize: 12, opacity: 0.7, fontFamily: 'JetBrains Mono, monospace' }}>
+            <p style={{ color: 'var(--home-muted)', fontSize: 12, opacity: 0.7, fontFamily: 'JetBrains Mono, monospace' }}>
               © 2026 Trading Tools · Indicatif uniquement
             </p>
           </div>

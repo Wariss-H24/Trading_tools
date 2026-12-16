@@ -243,7 +243,7 @@ function ActivePositionsTable({
               className="text-[10px] font-bold px-2 py-0.5 rounded-full"
               style={hasUrgent
                 ? { background: 'rgba(239,68,68,0.2)', color: '#f87171', border: '1px solid rgba(239,68,68,0.4)' }
-                : { background: 'rgba(255,255,255,0.06)', color: '#bbcabf', border: '1px solid rgba(255,255,255,0.1)' }}
+                : { background: 'var(--line-06)', color: 'var(--home-muted)', border: '1px solid var(--line-10)' }}
             >
               {positions.length}
             </span>

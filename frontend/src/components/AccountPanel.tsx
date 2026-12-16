@@ -120,7 +120,7 @@ export function AccountPanel() {
         <div className="flex items-center gap-2">
           <p className="section-label">Compte Deriv · Options</p>
           <span className="text-[10px] font-bold px-1.5 py-0.5 rounded"
-            style={info.is_virtual ? { background: 'rgba(251,191,36,0.15)', color: '#fbbf24' } : { background: 'rgba(78,222,163,0.15)', color: 'var(--accent)' }}>
+            style={info.is_virtual ? { background: 'rgba(251,191,36,0.15)', color: 'var(--color-warn)' } : { background: 'rgba(78,222,163,0.15)', color: 'var(--accent)' }}>
             {info.is_virtual ? 'DÉMO' : 'RÉEL'}
           </span>
         </div>

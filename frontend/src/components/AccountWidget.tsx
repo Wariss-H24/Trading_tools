@@ -33,18 +33,18 @@ export function AccountWidget() {
   return (
     <button onClick={() => setView('positions')}
       title={`Compte ${info.is_virtual ? 'démo' : 'réel'} ${info.loginid}${status === 'error' && error ? ` — dernière mise à jour échouée : ${error}` : ''}`}
-      className="inline-flex items-center gap-2 px-2.5 py-1 rounded-lg transition-colors"
+      className="inline-flex items-center gap-1.5 sm:gap-2 px-2 sm:px-2.5 py-1 rounded-lg transition-colors"
       style={{ background: 'var(--bg-stat)', border: '1px solid var(--border-base)' }}
       aria-label={`Solde ${fmt(info.balance)} ${info.currency}, voir le compte`}>
       <span className="text-[10px] font-bold px-1.5 py-0.5 rounded"
         style={info.is_virtual
-          ? { background: 'rgba(251,191,36,0.15)', color: '#fbbf24' }
+          ? { background: 'rgba(251,191,36,0.15)', color: 'var(--color-warn)' }
           : { background: 'rgba(78,222,163,0.15)', color: 'var(--accent)' }}>
         {info.is_virtual ? 'DÉMO' : 'RÉEL'}
       </span>
       <span className="text-left leading-tight">
         <span className="block text-[13px] font-mono font-semibold" style={{ color: 'var(--text-primary)' }}>
-          {fmt(info.balance)} <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>{info.currency}</span>
+          {fmt(info.balance)} <span className="hidden sm:inline text-[11px]" style={{ color: 'var(--text-muted)' }}>{info.currency}</span>
         </span>
         {nOpen > 0 && (
           <span className="hidden sm:block text-[10px]" style={{ color: 'var(--text-muted)' }}>

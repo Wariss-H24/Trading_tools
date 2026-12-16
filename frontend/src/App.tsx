@@ -180,7 +180,7 @@ export default function App() {
             className="fixed top-0 w-full z-50 backdrop-blur-xl"
             style={{ background: 'var(--bg-header)', borderBottom: '1px solid var(--border-subtle)' }}
           >
-            <div className="flex justify-between items-center h-20 px-4 sm:px-8 max-w-7xl mx-auto gap-4">
+            <div className="flex justify-between items-center h-20 px-3 sm:px-8 max-w-7xl mx-auto gap-2 sm:gap-4">
 
               {/* Logo */}
               <button
@@ -222,7 +222,7 @@ export default function App() {
               </nav>
 
               {/* CTA + toggle */}
-              <div className="flex items-center gap-3 shrink-0">
+              <div className="flex items-center gap-2 sm:gap-3 shrink-0">
                 <ThemeToggle theme={theme} onToggle={toggle} />
                 {installVisible && (
                   <div className="flex flex-col items-end gap-1">
@@ -251,7 +251,7 @@ export default function App() {
         {!isHome && (
           <header className="sticky top-0 z-30 backdrop-blur-xl"
             style={{ background: 'var(--bg-header)', borderBottom: '1px solid var(--border-subtle)' }}>
-            <div className="px-4 sm:px-6 h-14 flex items-center gap-4">
+            <div className="px-3 sm:px-6 h-14 flex items-center gap-2 sm:gap-4">
 
               {/* Burger mobile */}
               <button
@@ -264,17 +264,17 @@ export default function App() {
               </button>
 
               {/* Symbol pill */}
-              <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg"
+              <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg min-w-0 shrink"
                 style={{ background: 'var(--bg-stat)', border: '1px solid var(--border-base)' }}>
                 <span className="w-1.5 h-1.5 rounded-full animate-pulse shrink-0" style={{ background: '#4edea3' }} />
-                <span className="text-[12px] font-mono font-semibold" style={{ color: 'var(--text-primary)' }}>{currentSymbol}</span>
-                <span className="text-[11px] mx-0.5" style={{ color: 'var(--text-faint)' }}>·</span>
-                <span className="text-[11px] font-mono" style={{ color: 'var(--text-muted)' }}>M1 M5 M15 M30 H1</span>
+                <span className="text-[12px] font-mono font-semibold truncate" style={{ color: 'var(--text-primary)' }}>{currentSymbol}</span>
+                <span className="hidden sm:inline text-[11px] mx-0.5" style={{ color: 'var(--text-faint)' }}>·</span>
+                <span className="hidden sm:inline text-[11px] font-mono" style={{ color: 'var(--text-muted)' }}>M1 M5 M15 M30 H1</span>
               </div>
 
               <div className="flex-1" />
 
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1 sm:gap-2 shrink-0">
                 <AccountWidget />
                 <NotificationPermission />
                 <ThemeToggle theme={theme} onToggle={toggle} />

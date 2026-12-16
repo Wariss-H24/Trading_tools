@@ -62,7 +62,7 @@ export function PositionCard() {
             <span className="text-[10px] font-bold px-2 py-0.5 rounded-full border"
               style={sig.confidence >= minScore
                 ? { background: 'rgba(78,222,163,0.15)', color: 'var(--accent)', borderColor: 'rgba(78,222,163,0.3)' }
-                : { background: 'rgba(251,191,36,0.15)', color: '#fbbf24', borderColor: 'rgba(251,191,36,0.3)' }}>
+                : { background: 'rgba(251,191,36,0.15)', color: 'var(--color-warn)', borderColor: 'rgba(251,191,36,0.3)' }}>
               {sig.confidence >= minScore ? 'AU-DESSUS DE TON SEUIL' : 'SOUS TON SEUIL'} · {Math.round(sig.confidence)} % / {minScore} %
             </span>
           </div>

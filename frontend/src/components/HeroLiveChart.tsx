@@ -55,12 +55,12 @@ export function HeroLiveChart() {
   const up = (change ?? 0) >= 0
 
   const sig = analysis?.signal
-  const sigColor = sig?.type === 'BUY' ? UP : sig?.type === 'SELL' ? DOWN : '#fbbf24'
+  const sigColor = sig?.type === 'BUY' ? UP : sig?.type === 'SELL' ? DOWN : 'var(--color-warn)'
   const sigLabel = sig?.type === 'BUY' ? 'ACHAT' : sig?.type === 'SELL' ? 'VENTE' : 'ATTENTE'
   const hovered = hover != null && chart ? chart.data[hover] : null
 
   return (
-    <div className="rounded-[1.9rem] p-5 select-none" style={{ background: 'rgba(14,17,16,0.92)' }}>
+    <div className="rounded-[1.9rem] p-5 select-none" style={{ background: 'var(--home-card)' }}>
       {/* En-tête : actif + prix live */}
       <div className="flex items-start justify-between gap-4 mb-3">
         <div>
@@ -69,14 +69,14 @@ export function HeroLiveChart() {
               {isConnected && <span className="absolute inline-flex w-full h-full rounded-full opacity-60 animate-ping" style={{ background: UP }} />}
               <span className="relative inline-flex w-2 h-2 rounded-full" style={{ background: isConnected ? UP : MUTED }} />
             </span>
-            <span style={{ color: '#bbcabf', fontFamily: 'JetBrains Mono, monospace', fontSize: 11, letterSpacing: '0.08em' }}>
+            <span style={{ color: 'var(--home-muted)', fontFamily: 'JetBrains Mono, monospace', fontSize: 11, letterSpacing: '0.08em' }}>
               {isConnected ? 'EN DIRECT' : 'CONNEXION…'} · {tfLabel}
             </span>
           </div>
-          <p className="mt-1" style={{ color: '#e5e2e1', fontWeight: 700, fontSize: 18 }}>{assetLabel(symbol)}</p>
+          <p className="mt-1" style={{ color: 'var(--home-text)', fontWeight: 700, fontSize: 18 }}>{assetLabel(symbol)}</p>
         </div>
         <div className="text-right">
-          <p style={{ color: '#e5e2e1', fontFamily: 'JetBrains Mono, monospace', fontWeight: 700, fontSize: 24, lineHeight: 1.1 }}>
+          <p style={{ color: 'var(--home-text)', fontFamily: 'JetBrains Mono, monospace', fontWeight: 700, fontSize: 24, lineHeight: 1.1 }}>
             {price != null ? fmt(price) : '—'}
           </p>
           {change != null && (
@@ -88,7 +88,7 @@ export function HeroLiveChart() {
       </div>
 
       {/* Graphique en bougies */}
-      <div className="relative rounded-2xl overflow-hidden" style={{ background: 'rgba(255,255,255,0.02)', border: '1px solid rgba(255,255,255,0.05)' }}>
+      <div className="relative rounded-2xl overflow-hidden" style={{ background: 'var(--line-02)', border: '1px solid var(--line-05)' }}>
         {chart ? (
           <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-auto block" role="img"
             aria-label={`Bougies ${tfLabel} de ${assetLabel(symbol)}, dernier prix ${price != null ? fmt(price) : 'inconnu'}`}
@@ -99,7 +99,7 @@ export function HeroLiveChart() {
               const yy = chart.y(v)
               return (
                 <g key={f}>
-                  <line x1={PAD.left} x2={W - PAD.right} y1={yy} y2={yy} stroke="rgba(255,255,255,0.05)" strokeWidth={1} />
+                  <line x1={PAD.left} x2={W - PAD.right} y1={yy} y2={yy} stroke="var(--line-05)" strokeWidth={1} />
                   <text x={W - PAD.right + 6} y={yy + 3} fill={MUTED} fontSize={10} fontFamily="JetBrains Mono, monospace">{fmt(v)}</text>
                 </g>
               )
@@ -140,8 +140,8 @@ export function HeroLiveChart() {
         {/* Infobulle OHLC */}
         {hovered && (
           <div className="absolute top-2 left-2 rounded-lg px-2.5 py-1.5 pointer-events-none"
-            style={{ background: 'rgba(10,12,11,0.92)', border: '1px solid rgba(255,255,255,0.1)', fontFamily: 'JetBrains Mono, monospace', fontSize: 11, color: '#bbcabf' }}>
-            <span style={{ color: '#e5e2e1' }}>{new Date(hovered.time * 1000).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}</span>
+            style={{ background: 'var(--home-card)', border: '1px solid var(--line-10)', fontFamily: 'JetBrains Mono, monospace', fontSize: 11, color: 'var(--home-muted)' }}>
+            <span style={{ color: 'var(--home-text)' }}>{new Date(hovered.time * 1000).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}</span>
             {' '}O {fmt(hovered.open)} · H {fmt(hovered.high)} · B {fmt(hovered.low)} · C{' '}
             <span style={{ color: hovered.close >= hovered.open ? UP : DOWN }}>{fmt(hovered.close)}</span>
           </div>
@@ -150,17 +150,17 @@ export function HeroLiveChart() {
 
       {/* Pied : signal de l'algo + alignement multi-timeframes */}
       <div className="grid grid-cols-2 gap-3 mt-3">
-        <div className="rounded-xl px-3 py-2.5" style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.06)' }}>
+        <div className="rounded-xl px-3 py-2.5" style={{ background: 'var(--line-03)', border: '1px solid var(--line-06)' }}>
           <p style={{ color: MUTED, fontSize: 10, letterSpacing: '0.1em', fontWeight: 700 }}>SIGNAL DE L'ALGO</p>
           <div className="flex items-center justify-between mt-1">
             <span style={{ color: sig ? sigColor : MUTED, fontWeight: 800, fontSize: 15 }}>{sig ? sigLabel : '—'}</span>
-            <span style={{ color: '#e5e2e1', fontFamily: 'JetBrains Mono, monospace', fontSize: 13 }}>{sig && sig.confidence > 0 ? `${Math.round(sig.confidence)} %` : <span style={{ color: MUTED, fontSize: 11 }}>marché observé</span>}</span>
+            <span style={{ color: 'var(--home-text)', fontFamily: 'JetBrains Mono, monospace', fontSize: 13 }}>{sig && sig.confidence > 0 ? `${Math.round(sig.confidence)} %` : <span style={{ color: MUTED, fontSize: 11 }}>marché observé</span>}</span>
           </div>
-          <div className="mt-1.5 rounded-full overflow-hidden" style={{ height: 4, background: 'rgba(255,255,255,0.07)' }}>
+          <div className="mt-1.5 rounded-full overflow-hidden" style={{ height: 4, background: 'var(--line-07)' }}>
             <div className="h-full rounded-full" style={{ width: `${sig?.confidence ?? 0}%`, background: sigColor, transition: 'width 0.6s ease' }} />
           </div>
         </div>
-        <div className="rounded-xl px-3 py-2.5" style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.06)' }}>
+        <div className="rounded-xl px-3 py-2.5" style={{ background: 'var(--line-03)', border: '1px solid var(--line-06)' }}>
           <p style={{ color: MUTED, fontSize: 10, letterSpacing: '0.1em', fontWeight: 700 }}>TENDANCE PAR TIMEFRAME</p>
           <div className="flex items-center justify-between mt-1.5">
             {TFS.map(tf => {
@@ -169,7 +169,7 @@ export function HeroLiveChart() {
               return (
                 <span key={tf} className="flex flex-col items-center gap-0.5" title={analysis?.timeframes[tf]?.trend.label}>
                   <span style={{ color: col, fontSize: 11 }}>{d === 'up' ? '▲' : d === 'down' ? '▼' : '■'}</span>
-                  <span style={{ color: '#bbcabf', fontFamily: 'JetBrains Mono, monospace', fontSize: 10 }}>{TF_SHORT[tf]}</span>
+                  <span style={{ color: 'var(--home-muted)', fontFamily: 'JetBrains Mono, monospace', fontSize: 10 }}>{TF_SHORT[tf]}</span>
                 </span>
               )
             })}
