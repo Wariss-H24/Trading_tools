@@ -154,6 +154,7 @@ Quand un signal est confirmé et actionnable, l'assistant génère un **plan de 
 Basés sur l'ATR (volatilité réelle de l'actif) :
 - **Stop Loss** = ATR × 1.5 (protège le capital)
 - **Take Profit** = ATR × facteur actif (adapté à chaque actif)
+- **Ratio gain / risque minimum** : le Take Profit est toujours placé au moins à **2 fois** la distance du Stop Loss (1:2 par défaut, réglable dans **Paramètres → Stratégies** : 1:1,5 / 1:2 / 1:3). Avec 1:2, il suffit de gagner 1 trade sur 3 pour ne pas perdre d'argent ; plus le ratio est haut, plus le TP est loin et moins il est atteint souvent.
 
 Le facteur varie selon l'actif :
 | Actif | Facteur TP | Logique |
@@ -221,6 +222,14 @@ Pour chaque niveau, l'assistant simule la confiance estimée si le prix y arrive
 
 **Exemple** : prix actuel 90.42, signal faible BUY 55%
 → "Attendre que le prix recule vers 90.18 (0,27 %, ≈ 0,8 ATR plus bas). Ce niveau est un EMA50 — zone de rebond probable."
+
+### TP et SL « si l'analyse confirme »
+
+Chaque prix cible affiche un bloc **« Si l'analyse confirme l'entrée à ce niveau »** avec un Take Profit, un Stop Loss et le ratio gain / risque. Ils sont calculés avec la même règle qu'une vraie position, en prenant le prix cible comme prix d'entrée : SL à 1,5 ATR M5 (1 ATR en marché instable), TP selon l'actif, le régime du marché et la confiance estimée du niveau, et jamais sous ton ratio gain / risque minimum (1:2 par défaut).
+
+Ce plan est **indicatif** : il ne sert que si un vrai signal ACHAT ou VENTE est confirmé au-dessus de ton score minimum, et le TP / SL définitifs sont donnés avec ce signal. Sur Boom, une vente affiche un avertissement (elle va contre les spikes haussiers), et sur Crash, un achat aussi. Quand un seul niveau devient proche, la notification ajoute la ligne « Si confirmé : TP … · SL … ».
+
+L'outil ne passe toujours aucun ordre : tu reportes toi-même l'entrée, le TP et le SL sur Deriv ou MT5.
 
 ### Comment est calculée la confiance estimée
 

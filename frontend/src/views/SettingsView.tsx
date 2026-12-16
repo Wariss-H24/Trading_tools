@@ -87,6 +87,7 @@ const STRATEGY_INFO: Record<StrategyKey, { label: string; hint: string }> = {
 }
 const WEIGHTS = [0.5, 1, 1.5, 2, 3]
 const PROXIMITY_STEPS = [0.5, 1, 1.5, 2]
+const RR_STEPS = [1.5, 2, 3]
 
 function SyncBadge() {
   const { status, error } = useStrategySyncStatus()
@@ -132,6 +133,17 @@ function StrategySection() {
         <Slider label="Score minimum" value={cfg.min_score}
           min={STRATEGY_LIMITS.score.min} max={STRATEGY_LIMITS.score.max} step={1}
           onChange={v => set({ min_score: v })} format={v => `${v}`} />
+      </Row>
+
+      <Row label="Ratio gain / risque minimum"
+        hint={`Le Take Profit est placé au moins à ${cfg.min_rr.toLocaleString('fr-FR')} fois la distance du Stop Loss. Il suffit de gagner ${Math.round(100 / (1 + cfg.min_rr))} % des trades pour ne pas perdre d'argent. 1:2 recommandé ; plus haut = TP plus loin, atteint moins souvent.`}>
+        <div className="seg" role="group" aria-label="Ratio gain / risque minimum">
+          {RR_STEPS.map(v => (
+            <button key={v} aria-pressed={cfg.min_rr === v} onClick={() => set({ min_rr: v })}>
+              1:{v.toLocaleString('fr-FR')}
+            </button>
+          ))}
+        </div>
       </Row>
 
       <Row label="Mode strict"

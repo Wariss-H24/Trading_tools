@@ -58,6 +58,21 @@ class PendingOrder:
     distance_atr: Optional[float] = None   # distance exprimée en ATR M15
     proximity_distance: float = 0.0        # distance (en points) qui déclenche l'alerte
     proximity_atr: Optional[float] = None  # même seuil en ATR (None si repli en %)
+    # Plan de sortie SI l'analyse confirme l'entrée à ce niveau (indicatif)
+    take_profit: Optional[float] = None
+    stop_loss: Optional[float] = None
+    risk_reward: Optional[float] = None
+    exit_warning: str = ""
+
+    def set_exit_plan(self, take_profit: float, stop_loss: float, risk_reward: float,
+                      asset_family: str = "") -> None:
+        self.take_profit = take_profit
+        self.stop_loss = stop_loss
+        self.risk_reward = risk_reward
+        if asset_family == "boom" and self.direction == "SELL":
+            self.exit_warning = "Boom : la vente va contre les spikes haussiers — prudence."
+        elif asset_family == "crash" and self.direction == "BUY":
+            self.exit_warning = "Crash : l'achat va contre les spikes baissiers — prudence."
 
     def to_dict(self) -> dict:
         return {
@@ -76,6 +91,10 @@ class PendingOrder:
             "distance_atr": None if self.distance_atr is None else round(self.distance_atr, 2),
             "proximity_distance": round(self.proximity_distance, 4),
             "proximity_atr": self.proximity_atr,
+            "take_profit": self.take_profit,
+            "stop_loss": self.stop_loss,
+            "risk_reward": self.risk_reward,
+            "exit_warning": self.exit_warning,
         }
 
 

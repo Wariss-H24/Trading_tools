@@ -27,6 +27,13 @@ function ConfidenceBar({ value, label }: { value: number; label: string }) {
   )
 }
 
+/** Écart signé par rapport au prix d'entrée, ex. « +12.40 pts » */
+function fmtDelta(d: number) {
+  const a = Math.abs(d)
+  const txt = a >= 100 ? a.toFixed(0) : a >= 1 ? a.toFixed(2) : a.toFixed(4)
+  return `${d >= 0 ? '+' : '−'}${txt} pts`
+}
+
 function OrderCard({ order }: { order: PendingOrder }) {
   const isBuy      = order.direction === 'BUY'
   const dirColor   = isBuy ? '#4edea3' : '#f87171'
@@ -98,6 +105,39 @@ function OrderCard({ order }: { order: PendingOrder }) {
           />
         </div>
       </div>
+
+      {/* ── Plan de sortie si l'analyse confirme ── */}
+      {order.take_profit != null && order.stop_loss != null && (
+        <div className="rounded-xl px-4 py-3" style={{ background: 'rgba(0,0,0,0.25)', border: '1px solid rgba(255,255,255,0.06)' }}>
+          <p className="text-[10px] font-bold tracking-[0.12em] uppercase mb-2" style={{ color: '#3c4a42' }}>
+            Si l'analyse confirme l'entrée à ce niveau
+          </p>
+          <div className="grid grid-cols-3 gap-3">
+            <div>
+              <p className="text-[10px] uppercase tracking-wider text-zinc-500">Take Profit</p>
+              <p className="font-mono font-bold text-sm" style={{ color: '#4edea3' }}>{order.take_profit.toFixed(4)}</p>
+              <p className="font-mono text-[11px] text-zinc-500">{fmtDelta(order.take_profit - order.target_price)}</p>
+            </div>
+            <div>
+              <p className="text-[10px] uppercase tracking-wider text-zinc-500">Stop Loss</p>
+              <p className="font-mono font-bold text-sm" style={{ color: '#f87171' }}>{order.stop_loss.toFixed(4)}</p>
+              <p className="font-mono text-[11px] text-zinc-500">{fmtDelta(order.stop_loss - order.target_price)}</p>
+            </div>
+            <div>
+              <p className="text-[10px] uppercase tracking-wider text-zinc-500">Gain / risque</p>
+              <p className="font-mono font-bold text-sm text-zinc-200">{order.risk_reward != null ? `1 : ${order.risk_reward.toFixed(2)}` : '—'}</p>
+            </div>
+          </div>
+          {order.exit_warning && (
+            <p className="mt-2 text-[11px] text-amber-400 flex items-start gap-1.5">
+              <IconShieldAlert size={12} /> <span>{order.exit_warning}</span>
+            </p>
+          )}
+          <p className="mt-2 text-[11px] text-zinc-500 leading-snug">
+            À utiliser seulement si le signal {isBuy ? 'ACHAT' : 'VENTE'} est confirmé au-dessus de ton score minimum. Le TP et le SL définitifs sont donnés avec le signal.
+          </p>
+        </div>
+      )}
 
       {/* ── Row 3 : conditions | rationale ── */}
       {(order.conditions_at_target.length > 0 || against.length > 0 || order.rationale) && (

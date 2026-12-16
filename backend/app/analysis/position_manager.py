@@ -98,25 +98,52 @@ def compute_position(
     stake_per_trade: float,    # mise recommandée par trade $
     confidence: int,           # 0-100
     regime: str,               # "calm" | "normal" | "unstable"
+    min_rr: float = 2.0,       # ratio gain / risque minimum (TP ≥ min_rr × SL)
 ) -> PositionPlan:
     """
     Calcule le plan de position complet.
 
     TP/SL basés sur ATR :
       - SL = 1.5 × ATR (protège le capital)
-      - TP = asset.volatility_factor × ATR (adapté à chaque actif)
+      - TP = asset.volatility_factor × ATR (adapté à chaque actif),
+        jamais sous min_rr × SL (ratio gain / risque réglable, 1:2 par défaut)
       - Pour Boom/Crash : TP plus large car spikes importants
     """
 
-    # ── ATR fallback si non disponible ──
-    if atr_value is None or atr_value == 0:
-        # Estimation grossière : 0.1% du prix pour Volatility, 0.3% pour Boom/Crash
-        if asset.family in ("boom", "crash"):
-            atr_value = entry_price * 0.003
-        else:
-            atr_value = entry_price * 0.001
+    atr_value = _atr_or_fallback(asset, entry_price, atr_value)
+    take_profit, stop_loss, tp_distance, sl_distance, rr = compute_tp_sl(
+        asset, entry_price, direction, atr_value, confidence, regime, min_rr,
+    )
+    tp_pips = tp_distance / asset.pip_size
+    sl_pips = sl_distance / asset.pip_size
+    return _build_plan(
+        asset, entry_price, direction, atr_value, base_amount, stake_per_trade,
+        confidence, regime, take_profit, stop_loss, tp_distance, sl_distance,
+        tp_pips, sl_pips, rr,
+    )
 
-    # ── Calcul TP / SL ──
+
+def _atr_or_fallback(asset: Asset, entry_price: float, atr_value: Optional[float]) -> float:
+    """ATR fourni, sinon estimation grossière : 0.1% du prix (0.3% Boom/Crash)."""
+    if atr_value:
+        return atr_value
+    return entry_price * (0.003 if asset.family in ("boom", "crash") else 0.001)
+
+
+def compute_tp_sl(
+    asset: Asset,
+    entry_price: float,
+    direction: str,            # "BUY" | "SELL"
+    atr_value: Optional[float],
+    confidence: int,
+    regime: str,
+    min_rr: float = 2.0,
+) -> tuple[float, float, float, float, float]:
+    """
+    TP / SL pour une entrée à `entry_price` (même règle qu'une vraie position).
+    Retourne (take_profit, stop_loss, tp_distance, sl_distance, risk_reward).
+    """
+    atr_value = _atr_or_fallback(asset, entry_price, atr_value)
     sl_multiplier = 1.5
     tp_multiplier = asset.volatility_factor
 
@@ -140,6 +167,8 @@ def compute_position(
     min_distance = asset.typical_spread * asset.pip_size * 2
     sl_distance = max(sl_distance, min_distance)
     tp_distance = max(tp_distance, min_distance * 1.5)
+    # Ratio gain / risque minimum réglé dans les Paramètres (1:2 par défaut)
+    tp_distance = max(tp_distance, sl_distance * min_rr)
 
     if direction == "BUY":
         take_profit = round(entry_price + tp_distance, 4)
@@ -148,10 +177,16 @@ def compute_position(
         take_profit = round(entry_price - tp_distance, 4)
         stop_loss   = round(entry_price + sl_distance, 4)
 
-    tp_pips = tp_distance / asset.pip_size
-    sl_pips = sl_distance / asset.pip_size
     rr = round(tp_distance / sl_distance, 2) if sl_distance > 0 else 0
+    return take_profit, stop_loss, tp_distance, sl_distance, rr
 
+
+def _build_plan(
+    asset: Asset, entry_price: float, direction: str, atr_value: float,
+    base_amount: float, stake_per_trade: float, confidence: int, regime: str,
+    take_profit: float, stop_loss: float, tp_distance: float, sl_distance: float,
+    tp_pips: float, sl_pips: float, rr: float,
+) -> PositionPlan:
     # ── Taille de position ──
     # Sur Deriv Synthetics, la "mise" correspond au montant engagé
     # On découpe la mise totale en lots de taille fixe

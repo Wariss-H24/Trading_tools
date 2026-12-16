@@ -28,7 +28,7 @@ from app.analysis.indicators import (
 )
 from app.analysis.market_context import MarketContext, compute_market_context
 from app.analysis.pending_order import PendingOrder, compute_pending_orders
-from app.analysis.position_manager import PositionPlan, compute_position
+from app.analysis.position_manager import PositionPlan, compute_position, compute_tp_sl
 from app.analysis.signal_lock import SignalLockManager, signal_lock
 from app.analysis.strategies.scorer import ScorerResult, run_all as run_strategies
 from app.analysis.strategies.config import get_config as get_strategy_config
@@ -768,6 +768,7 @@ def analyze(symbol: str = "R_50", base_amount: float = 100.0) -> Optional[MTFRes
                 atr_value=atr_ref, base_amount=base_amount,
                 stake_per_trade=stake_amount, confidence=result.confidence,
                 regime=result.global_regime,
+                min_rr=get_strategy_config().min_rr,
             )
 
     # ── Pending orders (signal faible) ──
@@ -796,6 +797,17 @@ def analyze(symbol: str = "R_50", base_amount: float = 100.0) -> Optional[MTFRes
             min_confidence=min_score,
             proximity_atr=get_strategy_config().proximity_atr,
         )
+        # TP / SL « si l'analyse confirme » : même règle qu'une vraie position
+        # (ATR M5, régime du marché, confiance estimée du niveau)
+        tf_pos = result.timeframes.get("5min") or result.timeframes.get("15min")
+        atr_pos = tf_pos.atr_val if tf_pos else None
+        for po in result.pending_orders:
+            tp, sl, _, _, rr = compute_tp_sl(
+                asset, po.target_price, po.direction, atr_pos,
+                po.estimated_confidence, result.global_regime,
+                get_strategy_config().min_rr,
+            )
+            po.set_exit_plan(tp, sl, rr, asset.family)
 
     # ── FVG globaux (sur M15 — meilleur compromis signal/bruit) ──
     if len(closes_m15) >= 3:

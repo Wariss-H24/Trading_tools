@@ -23,6 +23,9 @@ WEIGHT_MAX = 3.0
 # Alerte « Niveau proche » des prix cibles d'attente, en ATR M15
 PROXIMITY_ATR_MIN = 0.25
 PROXIMITY_ATR_MAX = 3.0
+# Ratio gain / risque minimum du Take Profit (TP ≥ ratio × distance du SL)
+MIN_RR_MIN = 1.0
+MIN_RR_MAX = 5.0
 
 
 @dataclass
@@ -47,6 +50,9 @@ class StrategyConfig:
     # Prix cible d'attente signalé « proche » quand le prix en est à moins
     # de N ATR M15 (même sens sur tous les actifs, contrairement à un %).
     proximity_atr: float = 1.0
+    # Ratio gain / risque minimum : le TP est placé au moins à min_rr × la
+    # distance du SL (1:2 par défaut → 33 % de trades gagnants suffisent).
+    min_rr: float = 2.0
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -89,6 +95,8 @@ def from_dict(data: dict) -> StrategyConfig:
         strict=bool(data.get("strict", base.strict)),
         proximity_atr=round(_clamp(float(data.get("proximity_atr", base.proximity_atr)),
                                    PROXIMITY_ATR_MIN, PROXIMITY_ATR_MAX), 2),
+        min_rr=round(_clamp(float(data.get("min_rr", base.min_rr)),
+                            MIN_RR_MIN, MIN_RR_MAX), 2),
     )
 
 

@@ -96,6 +96,10 @@ export interface PendingOrder {
   proximity_alert: boolean
   conditions_at_target: string[]
   conditions_against?: string[]      // arguments contre (retranchés du score)
+  take_profit?: number | null        // TP si l'analyse confirme l'entrée à ce niveau
+  stop_loss?: number | null          // SL idem
+  risk_reward?: number | null
+  exit_warning?: string
   distance_atr?: number | null       // distance en ATR M15
   proximity_distance?: number        // distance (points) qui déclenche « Proche »
   proximity_atr?: number | null      // même seuil en ATR (null = repli en %)

@@ -187,6 +187,7 @@ export function useNotifications() {
     // Tous les niveaux devenus proches au même moment → UNE seule alerte groupée
     const nearNow = new Set<string>()
     const fresh: string[] = []
+    const freshPlans: string[] = []
     for (const o of analysis.pending_orders ?? []) {
       if (!o.proximity_alert) continue
       const key = `${currentSymbol}-${o.direction}-${o.level_type}`
@@ -196,13 +197,18 @@ export function useNotifications() {
       markNotified(`pending-${key}`)
       const dist = o.distance_atr != null ? `${o.distance_atr.toFixed(1)} ATR` : `${o.distance_pct.toFixed(2)} %`
       fresh.push(`${o.direction === 'BUY' ? 'Achat' : 'Vente'} · ${o.level_label.split(' (')[0]} ${o.target_price.toFixed(4)} (à ${dist})`)
+      if (o.take_profit != null && o.stop_loss != null) {
+        freshPlans.push(`Si confirmé : TP ${o.take_profit.toFixed(4)} · SL ${o.stop_loss.toFixed(4)}`)
+      }
     }
     prevPendingNear.current = nearNow
     if (fresh.length > 0) {
       const title = fresh.length === 1
         ? `Niveau proche — ${assetLabel(currentSymbol)}`
         : `${fresh.length} niveaux proches — ${assetLabel(currentSymbol)}`
-      const body = [...fresh.slice(0, 3), ...(fresh.length > 3 ? [`+ ${fresh.length - 3} autre(s)`] : []),
+      // TP / SL ajoutés seulement pour un niveau unique (corps court)
+      const plan = fresh.length === 1 && freshPlans.length === 1 ? freshPlans : []
+      const body = [...fresh.slice(0, 3), ...plan, ...(fresh.length > 3 ? [`+ ${fresh.length - 3} autre(s)`] : []),
         `Prix actuel ${price.toFixed(4)}`].join('\n')
       sendBrowserNotif(title, body, `pending-${currentSymbol}`)
       window.dispatchEvent(new CustomEvent(ALERT_EVENT, { detail: { title, body } }))

@@ -360,7 +360,7 @@ async def set_strategy_settings(payload: dict = Body(...)):
     _last_analysis_at = 0.0   # ré-analyse au prochain tick avec les nouveaux réglages
     logger.info(
         f"Stratégies : consensus ≥ {cfg.min_consensus}, score ≥ {cfg.min_score}, "
-        f"strict={cfg.strict}, niveau proche={cfg.proximity_atr} ATR, "
+        f"strict={cfg.strict}, niveau proche={cfg.proximity_atr} ATR, ratio min=1:{cfg.min_rr}, "
         f"activées={[k for k, v in cfg.enabled.items() if v]}"
     )
     return {"status": "ok", "config": cfg.to_dict()}

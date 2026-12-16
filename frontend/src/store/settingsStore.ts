@@ -34,6 +34,7 @@ export interface StrategySettings {
   min_score: number         // 75..95 — score minimum pour entrer
   strict: boolean           // pas de signal sans validation des stratégies
   proximity_atr: number     // 0.25..3 — prix cible « proche » à moins de N ATR M15
+  min_rr: number            // 1..5 — ratio gain / risque minimum du TP (1:2 par défaut)
 }
 
 // Mêmes bornes que backend/app/analysis/strategies/config.py
@@ -42,6 +43,7 @@ export const STRATEGY_LIMITS = {
   score: { min: 75, max: 95 },
   weight: { min: 0.5, max: 3 },
   proximity: { min: 0.25, max: 3 },
+  rr: { min: 1, max: 5 },
   minEnabled: 3,
 } as const
 
@@ -103,6 +105,7 @@ export const DEFAULT_SETTINGS: PersistedSettings = {
     min_score: 80,
     strict: true,
     proximity_atr: 1,
+    min_rr: 2,
   },
   lotSpecs: {},
 }
@@ -128,6 +131,8 @@ export function sanitizeStrategies(base: StrategySettings, patch?: Partial<Strat
     strict: typeof p.strict === 'boolean' ? p.strict : base.strict,
     proximity_atr: Math.round(clamp(Number(p.proximity_atr ?? base.proximity_atr) || 1,
       STRATEGY_LIMITS.proximity.min, STRATEGY_LIMITS.proximity.max) * 100) / 100,
+    min_rr: Math.round(clamp(Number(p.min_rr ?? base.min_rr) || 2,
+      STRATEGY_LIMITS.rr.min, STRATEGY_LIMITS.rr.max) * 100) / 100,
   }
 }
 

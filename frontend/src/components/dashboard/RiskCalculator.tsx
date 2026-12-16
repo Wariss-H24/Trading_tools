@@ -29,7 +29,7 @@ export function RiskCalculator() {
     baseAmount: s.baseAmount, position: s.analysis?.position ?? null, symbol: s.currentSymbol,
     price: s.currentTick?.price ?? null, setView: s.setCurrentView,
   })))
-  const { riskPct, setRisk } = useSettings(useShallow(s => ({ riskPct: s.risk.riskPerTradePct, setRisk: s.setRisk })))
+  const { riskPct, setRisk, minRr } = useSettings(useShallow(s => ({ riskPct: s.risk.riskPerTradePct, setRisk: s.setRisk, minRr: s.strategies.min_rr })))
   const spec = useLotSpec(symbol)
 
   const [entry, setEntry] = useState('')
@@ -110,7 +110,7 @@ export function RiskCalculator() {
         </div>
         <div className="stat-cell">
           <p className="stat-label">Ratio R:R</p>
-          <p className="stat-value" style={{ color: rr >= 1.5 ? 'var(--color-up)' : rr > 0 ? 'var(--color-down)' : undefined }}>{rr ? `1 : ${rr.toFixed(2)}` : '—'}</p>
+          <p className="stat-value" style={{ color: rr >= minRr - 0.005 ? 'var(--color-up)' : rr > 0 ? 'var(--color-down)' : undefined }}>{rr ? `1 : ${rr.toFixed(2)}` : '—'}</p>
         </div>
         <div className="stat-cell">
           <p className="stat-label">Gain / perte max</p>
