@@ -8,6 +8,8 @@ import { useShallow } from 'zustand/react/shallow'
 import { useMarketStore } from '../../store/marketStore'
 import { useSettings } from '../../store/settingsStore'
 import { formatPrice } from '../../utils/format'
+import { useLotSpec } from '../../hooks/useLotSpec'
+import { formatLot, sizeLots } from '../../utils/lots'
 
 function NumField({ label, value, onChange, suffix }: { label: string; value: string; onChange: (v: string) => void; suffix?: string }) {
   return (
@@ -23,11 +25,12 @@ function NumField({ label, value, onChange, suffix }: { label: string; value: st
 }
 
 export function RiskCalculator() {
-  const { baseAmount, position, price, setView } = useMarketStore(useShallow(s => ({
-    baseAmount: s.baseAmount, position: s.analysis?.position ?? null,
+  const { baseAmount, position, price, setView, symbol } = useMarketStore(useShallow(s => ({
+    baseAmount: s.baseAmount, position: s.analysis?.position ?? null, symbol: s.currentSymbol,
     price: s.currentTick?.price ?? null, setView: s.setCurrentView,
   })))
   const { riskPct, setRisk } = useSettings(useShallow(s => ({ riskPct: s.risk.riskPerTradePct, setRisk: s.setRisk })))
+  const spec = useLotSpec(symbol)
 
   const [entry, setEntry] = useState('')
   const [sl, setSl] = useState('')
@@ -49,10 +52,12 @@ export function RiskCalculator() {
   const e = Number(entry), s = Number(sl), t = Number(tp)
   const riskUsd = (baseAmount * riskPct) / 100
   const dist = e && s ? Math.abs(e - s) : 0
-  const size = dist > 0 ? riskUsd / dist : 0
+  const sizing = sizeLots(riskUsd, dist, spec)
+  // Risque réel : celui du volume MT5 conforme (peut dépasser le risque voulu si le minimum l'impose)
+  const realRisk = sizing ? sizing.risk : riskUsd
   const rr = dist > 0 && t ? Math.abs(t - e) / dist : 0
-  const gain = rr * riskUsd
-  const valid = dist > 0
+  const gain = rr * realRisk
+  const valid = dist > 0 && sizing !== null
 
   const edit = (f: (v: string) => void) => (v: string) => { setTouched(true); f(v) }
 
@@ -90,9 +95,13 @@ export function RiskCalculator() {
 
       <div className="grid grid-cols-2 gap-2">
         <div className="stat-cell">
-          <p className="stat-label">Taille de position</p>
-          <p className="stat-value" style={{ color: valid ? 'var(--accent)' : undefined }}>{valid ? size.toFixed(size >= 1 ? 2 : 4) : '—'}</p>
-          <p className="text-[10px] mt-1" style={{ color: 'var(--text-faint)' }}>unités (risque ÷ distance SL)</p>
+          <p className="stat-label">Volume MT5</p>
+          <p className="stat-value" style={{ color: !valid ? undefined : sizing?.belowMin ? 'var(--color-down)' : 'var(--accent)' }}>
+            {valid && sizing ? `${formatLot(sizing.lots, spec)} lot` : '—'}
+          </p>
+          <p className="text-[10px] mt-1" style={{ color: 'var(--text-faint)' }}>
+            min {formatLot(spec.min, spec)} · pas {spec.step} · max {formatLot(spec.max, spec)}
+          </p>
         </div>
         <div className="stat-cell">
           <p className="stat-label">Distance SL</p>
@@ -108,12 +117,24 @@ export function RiskCalculator() {
           <p className="stat-value text-sm">
             <span style={{ color: 'var(--color-up)' }}>{rr ? `+${gain.toFixed(2)}` : '—'}</span>
             <span style={{ color: 'var(--text-faint)' }}> / </span>
-            <span style={{ color: 'var(--color-down)' }}>-{riskUsd.toFixed(2)}</span>
+            <span style={{ color: 'var(--color-down)' }}>-{realRisk.toFixed(2)}</span>
           </p>
         </div>
       </div>
+      {valid && sizing?.belowMin && (
+        <p className="text-xs rounded-lg px-3 py-2" role="alert"
+          style={{ color: 'var(--color-down)', background: 'color-mix(in srgb, var(--color-down) 10%, transparent)' }}>
+          Le volume minimum ({formatLot(spec.min, spec)} lot) fait risquer {realRisk.toFixed(2)} $ au lieu de {riskUsd.toFixed(2)} $
+          ({((realRisk / baseAmount) * 100).toFixed(1)} % du capital). Éloignez moins le stop, augmentez le capital ou passez ce trade.
+        </p>
+      )}
+      {valid && sizing?.cappedMax && (
+        <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+          Plafonné au volume maximum par ordre ({formatLot(spec.max, spec)} lots).
+        </p>
+      )}
       <p className="text-[10px] leading-relaxed" style={{ color: 'var(--text-faint)' }}>
-        Estimation indicative. Vérifiez la taille de contrat et la mise minimale de votre plateforme.
+        Volume = risque ÷ (distance au stop × contrat {spec.contract}), arrondi vers le bas au pas. Règles de volume modifiables dans Paramètres → Volumes MT5.
       </p>
     </div>
   )

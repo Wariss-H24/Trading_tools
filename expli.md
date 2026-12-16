@@ -383,7 +383,9 @@ Pour voir ton solde et tes positions Deriv, ajoute ton token API dans `backend/.
 ```
 DERIV_API_TOKEN=ton_token_ici
 ```
-Créer un token : https://app.deriv.com/account/api-token (permissions : Read + Trade)
+Le token doit être un token « pat_… » créé sur developers.deriv.com (API tokens), avec l'App ID
+de ton application (Dashboard → Apps, type PAT) dans `DERIV_APP_ID`. Seuls les comptes
+Options / Deriv Trader sont visibles (pas MT5).
 
 ---
 

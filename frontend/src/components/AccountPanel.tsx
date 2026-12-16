@@ -1,275 +1,231 @@
 /**
- * Panneau compte Deriv — solde, type, positions ouvertes, transactions.
+ * Compte Deriv (Options / Deriv Trader) : solde, positions ouvertes, derniers contrats.
+ * Données : store/accountStore (rafraîchi toutes les 15 s par useAccountPolling).
  */
-import { useState, useEffect, useCallback } from 'react'
-import { API_URL } from '../utils/api'
+import { useMemo, useState } from 'react'
+import { useShallow } from 'zustand/react/shallow'
+import { useAccountStore, type AccountTransaction } from '../store/accountStore'
+import { assetLabel } from '../utils/assets'
 import { IconRefresh, IconShieldAlert } from './Icon'
 
-interface AccountInfo {
-  loginid: string
-  fullname: string
-  email: string
-  balance: number
-  currency: string
-  account_type: string
-  is_virtual: boolean
-  landing_company: string
-  country: string
-}
+const fmt = (n: number, d = 2) => n.toLocaleString('fr-FR', { minimumFractionDigits: d, maximumFractionDigits: d })
+const signed = (n: number) => `${n >= 0 ? '+' : '−'}${fmt(Math.abs(n))}`
+const time = (epoch: number) =>
+  new Date(epoch * 1000).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' })
 
-interface Position {
-  contract_id: string
-  contract_type: string
+const CONTRACT_LABEL: Record<string, string> = {
+  CALL: 'Hausse', PUT: 'Baisse', CALLE: 'Hausse (égal)', PUTE: 'Baisse (égal)',
+  MULTUP: 'Multiplier ↑', MULTDOWN: 'Multiplier ↓',
+  DIGITOVER: 'Chiffre au-dessus', DIGITUNDER: 'Chiffre en dessous',
+  DIGITEVEN: 'Chiffre pair', DIGITODD: 'Chiffre impair',
+  DIGITMATCH: 'Chiffre égal', DIGITDIFF: 'Chiffre différent',
+  ACCU: 'Accumulateur', ONETOUCH: 'Touche', NOTOUCH: 'Ne touche pas',
+}
+const contractLabel = (t: string) => CONTRACT_LABEL[t] ?? t
+const isUp = (t: string) => /^(CALL|MULTUP|ONETOUCH)/.test(t)
+
+/** Regroupe achat + vente d'un même contrat. */
+interface ClosedContract {
+  id: string
   symbol: string
-  buy_price: number
-  current_value: number
-  profit_loss: number
-  profit_loss_pct: number
-  entry_spot: number
-  current_spot: number
-  status: string
-  duration: string
+  type: string
+  stake: number
+  result: number      // gain net (vente − mise)
+  closed: boolean
+  time: number
+  description: string
 }
 
-interface Transaction {
-  transaction_id: string
-  action: string
-  amount: number
-  balance_after: number
-  symbol: string
-  timestamp: number
+function groupContracts(txs: AccountTransaction[]): ClosedContract[] {
+  const byId = new Map<string, ClosedContract>()
+  for (const t of txs) {
+    if (!t.contract_id || (t.action !== 'buy' && t.action !== 'sell')) continue
+    const c = byId.get(t.contract_id) ?? {
+      id: t.contract_id, symbol: t.symbol, type: t.contract_type, stake: 0, result: 0,
+      closed: false, time: t.timestamp, description: t.longcode,
+    }
+    if (t.action === 'buy') c.stake = -t.amount
+    else { c.result = t.amount; c.closed = true }
+    c.time = Math.max(c.time, t.timestamp)
+    byId.set(t.contract_id, c)
+  }
+  // Une liste de N transactions peut couper un contrat : on ne garde que ceux dont on connaît la mise
+  return [...byId.values()]
+    .filter(c => c.stake > 0)
+    .map(c => ({ ...c, result: c.closed ? c.result - c.stake : 0 }))
+    .sort((a, b) => b.time - a.time)
 }
 
-const API = API_URL
+function Stat({ label, value, color }: { label: string; value: string; color?: string }) {
+  return (
+    <div className="stat-cell">
+      <p className="stat-label">{label}</p>
+      <p className="stat-value text-sm" style={color ? { color } : undefined}>{value}</p>
+    </div>
+  )
+}
 
 export function AccountPanel() {
-  const [info, setInfo] = useState<AccountInfo | null>(null)
-  const [positions, setPositions] = useState<Position[]>([])
-  const [transactions, setTransactions] = useState<Transaction[]>([])
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const [tab, setTab] = useState<'account' | 'positions' | 'history'>('account')
+  const { status, error, info, positions, transactions, fetchedAt, refresh } = useAccountStore(useShallow(s => ({
+    status: s.status, error: s.error, info: s.info, positions: s.positions,
+    transactions: s.transactions, fetchedAt: s.fetchedAt, refresh: s.refresh,
+  })))
+  const [tab, setTab] = useState<'positions' | 'history'>('positions')
+  const [busy, setBusy] = useState(false)
 
-  const fetchAll = useCallback(async () => {
-    setLoading(true)
-    setError(null)
-    try {
-      const [infoRes, posRes, txRes] = await Promise.all([
-        fetch(`${API}/account/info`),
-        fetch(`${API}/account/positions`),
-        fetch(`${API}/account/transactions?limit=15`),
-      ])
+  const contracts = useMemo(() => groupContracts(transactions), [transactions])
+  const closed = contracts.filter(c => c.closed)
+  const net = closed.reduce((s, c) => s + c.result, 0)
+  const wins = closed.filter(c => c.result > 0).length
 
-      if (!infoRes.ok) {
-        const err = await infoRes.json()
-        setError(err.detail ?? 'Erreur connexion compte')
-        return
-      }
+  const reload = async () => { setBusy(true); await refresh(); setBusy(false) }
 
-      const infoData = await infoRes.json()
-      const posData  = await posRes.json()
-      const txData   = await txRes.json()
-
-      setInfo(infoData)
-      setPositions(posData.positions ?? [])
-      setTransactions(txData.transactions ?? [])
-    } catch (e) {
-      setError('Serveur backend inaccessible')
-    } finally {
-      setLoading(false)
-    }
-  }, [])
-
-  useEffect(() => {
-    fetchAll()
-    // Rafraîchir le solde toutes les 30s
-    const interval = setInterval(fetchAll, 30000)
-    return () => clearInterval(interval)
-  }, [fetchAll])
-
-  const formatTime = (epoch: number) =>
-    new Date(epoch * 1000).toLocaleString('fr-FR', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' })
-
-  if (error) {
+  if (status === 'not_configured') {
     return (
-      <div className="bg-gray-800 rounded-2xl border border-red-500/30 p-5">
-        <div className="flex items-center justify-between mb-3">
-          <h3 className="text-gray-300 font-semibold text-sm">Compte Deriv</h3>
-          <button onClick={fetchAll} className="text-xs text-blue-400 hover:text-blue-300">
-            Réessayer
-          </button>
-        </div>
-        <div className="bg-red-500/10 border border-red-500/20 rounded-lg p-3">
-          <p className="text-red-400 text-sm flex items-center gap-2">
-            <IconShieldAlert size={16} />
-            {error}
-          </p>
-          <p className="text-gray-500 text-xs mt-1">
-            Vérifiez que DERIV_API_TOKEN est configuré dans backend/.env
-          </p>
-        </div>
+      <div className="surface p-5">
+        <p className="section-label mb-2">Compte Deriv</p>
+        <p className="text-sm" style={{ color: 'var(--text-secondary)' }}>
+          Pour voir ton solde et tes contrats Deriv Trader, ajoute dans <code>backend/.env</code> un token
+          <code> DERIV_API_TOKEN=pat_…</code> et l'App ID de ton application (<code>DERIV_APP_ID</code>), créés sur developers.deriv.com,
+          puis redémarre le serveur. Les comptes MT5 ne sont pas accessibles par l'API Deriv.
+        </p>
       </div>
     )
   }
 
-  return (
-    <div className="bg-gray-800 rounded-2xl border border-gray-700 p-5">
+  if (!info) {
+    return (
+      <div className="surface p-5">
+        <div className="flex items-center justify-between mb-3">
+          <p className="section-label">Compte Deriv</p>
+          <button onClick={reload} disabled={busy} className="text-xs font-semibold" style={{ color: 'var(--accent)' }}>Réessayer</button>
+        </div>
+        {status === 'error' ? (
+          <p className="text-sm flex items-start gap-2" style={{ color: 'var(--color-down)' }}>
+            <span className="shrink-0 mt-0.5"><IconShieldAlert size={16} /></span>{error}
+          </p>
+        ) : (
+          <div className="h-16 rounded-xl animate-pulse" style={{ background: 'var(--bg-stat)' }} />
+        )}
+      </div>
+    )
+  }
 
+  const pnlOpen = positions.reduce((s, p) => s + p.profit_loss, 0)
+
+  return (
+    <div className="surface p-5 space-y-4">
       {/* En-tête */}
-      <div className="flex items-center justify-between mb-4">
+      <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-2">
-          <div className="w-6 h-6 bg-red-600 rounded flex items-center justify-center text-xs font-bold">D</div>
-          <h3 className="text-white font-semibold text-sm">Compte Deriv</h3>
-          {info && (
-            <span className={`text-xs px-1.5 py-0.5 rounded font-semibold ${
-              info.is_virtual
-                ? 'bg-yellow-500/20 text-yellow-400'
-                : 'bg-green-500/20 text-green-400'
-            }`}>
-              {info.is_virtual ? 'DEMO' : 'RÉEL'}
+          <p className="section-label">Compte Deriv · Options</p>
+          <span className="text-[10px] font-bold px-1.5 py-0.5 rounded"
+            style={info.is_virtual ? { background: 'rgba(251,191,36,0.15)', color: '#fbbf24' } : { background: 'rgba(78,222,163,0.15)', color: 'var(--accent)' }}>
+            {info.is_virtual ? 'DÉMO' : 'RÉEL'}
+          </span>
+        </div>
+        <div className="flex items-center gap-2">
+          {fetchedAt && (
+            <span className="text-[11px]" style={{ color: status === 'error' ? 'var(--color-down)' : 'var(--text-faint)' }}
+              title={status === 'error' ? error ?? undefined : undefined}>
+              {status === 'error' ? 'Mise à jour échouée · ' : ''}{new Date(fetchedAt).toLocaleTimeString('fr-FR')}
             </span>
           )}
+          <button onClick={reload} disabled={busy} aria-label="Rafraîchir le compte" style={{ color: 'var(--text-muted)' }}>
+            <IconRefresh size={16} className={busy ? 'animate-spin' : ''} />
+          </button>
         </div>
-        <button
-          onClick={fetchAll}
-          disabled={loading}
-          className="text-xs text-gray-400 hover:text-white transition-colors"
-          aria-label="Rafraîchir"
-        >
-          <IconRefresh size={16} className={loading ? 'animate-spin' : ''} />
+      </div>
+
+      {/* Solde + résumé */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+        <div className="stat-cell col-span-2 sm:col-span-1">
+          <p className="stat-label">Solde</p>
+          <p className="stat-value font-mono">{fmt(info.balance)} <span className="text-xs" style={{ color: 'var(--text-muted)' }}>{info.currency}</span></p>
+        </div>
+        <Stat label="Positions ouvertes" value={positions.length ? `${positions.length} · ${signed(pnlOpen)}` : '0'}
+          color={positions.length ? (pnlOpen >= 0 ? 'var(--color-up)' : 'var(--color-down)') : undefined} />
+        <Stat label={`Résultat ${closed.length} derniers`} value={closed.length ? `${signed(net)} ${info.currency}` : '—'}
+          color={closed.length ? (net >= 0 ? 'var(--color-up)' : 'var(--color-down)') : undefined} />
+        <Stat label="Contrats gagnés" value={closed.length ? `${wins} / ${closed.length}` : '—'} />
+      </div>
+
+      {/* Onglets */}
+      <div className="seg w-full" role="tablist">
+        <button role="tab" aria-pressed={tab === 'positions'} className="flex-1" onClick={() => setTab('positions')}>
+          Ouvertes ({positions.length})
+        </button>
+        <button role="tab" aria-pressed={tab === 'history'} className="flex-1" onClick={() => setTab('history')}>
+          Derniers contrats ({contracts.length})
         </button>
       </div>
 
-      {/* Solde principal */}
-      {info ? (
-        <div className="bg-gray-700/50 rounded-xl p-4 mb-4">
-          <p className="text-gray-400 text-xs mb-1">Solde disponible</p>
-          <p className="text-white text-3xl font-mono font-bold">
-            {info.balance.toFixed(2)}
-            <span className="text-gray-400 text-lg ml-2">{info.currency}</span>
-          </p>
-          <div className="flex gap-4 mt-2 text-xs text-gray-400">
-            <span>{info.loginid}</span>
-            <span>·</span>
-            <span>{info.fullname || info.email}</span>
-          </div>
-        </div>
-      ) : (
-        <div className="bg-gray-700/30 rounded-xl p-4 mb-4 animate-pulse">
-          <div className="h-3 bg-gray-600 rounded w-24 mb-2" />
-          <div className="h-8 bg-gray-600 rounded w-40" />
-        </div>
-      )}
-
-      {/* Onglets */}
-      <div className="flex gap-1 mb-4 bg-gray-700/40 rounded-lg p-1">
-        {([
-          { key: 'account',   label: 'Compte' },
-          { key: 'positions', label: `Positions (${positions.length})` },
-          { key: 'history',   label: 'Historique' },
-        ] as const).map(t => (
-          <button
-            key={t.key}
-            onClick={() => setTab(t.key)}
-            className={`flex-1 text-xs py-1.5 rounded font-semibold transition-all ${
-              tab === t.key
-                ? 'bg-gray-600 text-white'
-                : 'text-gray-400 hover:text-gray-200'
-            }`}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
-
-      {/* Onglet Compte */}
-      {tab === 'account' && info && (
-        <div className="space-y-2 text-sm">
-          {[
-            { label: 'ID de compte',   value: info.loginid },
-            { label: 'Type',           value: info.is_virtual ? 'Démo' : 'Réel' },
-            { label: 'Devise',         value: info.currency },
-            { label: 'Société',        value: info.landing_company },
-            { label: 'Pays',           value: info.country },
-          ].map(({ label, value }) => (
-            <div key={label} className="flex justify-between py-1 border-b border-gray-700/50 last:border-0">
-              <span className="text-gray-400">{label}</span>
-              <span className="text-white font-mono text-xs">{value || '—'}</span>
-            </div>
-          ))}
-        </div>
-      )}
-
-      {/* Onglet Positions */}
       {tab === 'positions' && (
-        <div>
-          {positions.length === 0 ? (
-            <p className="text-gray-500 text-sm text-center py-4">Aucune position ouverte</p>
-          ) : (
-            <div className="space-y-2">
-              {positions.map(pos => (
-                <div
-                  key={pos.contract_id}
-                  className={`rounded-lg border px-3 py-2.5 ${
-                    pos.profit_loss >= 0
-                      ? 'bg-green-500/10 border-green-500/25'
-                      : 'bg-red-500/10 border-red-500/25'
-                  }`}
-                >
-                  <div className="flex justify-between items-start mb-1">
-                    <div>
-                      <span className="text-white text-xs font-semibold">{pos.symbol}</span>
-                      <span className="text-gray-400 text-xs ml-2">{pos.contract_type}</span>
+        positions.length === 0 ? (
+          <p className="text-sm text-center py-4" style={{ color: 'var(--text-muted)' }}>Aucune position ouverte sur Deriv</p>
+        ) : (
+          <div className="space-y-2">
+            {positions.map(p => {
+              const up = p.profit_loss >= 0
+              return (
+                <div key={p.contract_id} className="rounded-lg px-3 py-2.5"
+                  style={{ border: `1px solid ${up ? 'rgba(38,217,150,0.3)' : 'rgba(242,84,107,0.3)'}`, background: up ? 'rgba(38,217,150,0.06)' : 'rgba(242,84,107,0.06)' }}>
+                  <div className="flex justify-between items-start gap-3">
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
+                        {assetLabel(p.symbol)} <span className="text-xs font-normal" style={{ color: isUp(p.contract_type) ? 'var(--color-up)' : 'var(--color-down)' }}>{contractLabel(p.contract_type)}</span>
+                      </p>
+                      {p.duration && <p className="text-[11px] truncate" style={{ color: 'var(--text-muted)' }} title={p.duration}>{p.duration}</p>}
                     </div>
-                    <span className={`text-sm font-bold font-mono ${pos.profit_loss >= 0 ? 'text-green-400' : 'text-red-400'}`}>
-                      {pos.profit_loss >= 0 ? '+' : ''}{pos.profit_loss.toFixed(2)} {info?.currency}
-                    </span>
+                    <p className="font-mono font-bold text-sm shrink-0" style={{ color: up ? 'var(--color-up)' : 'var(--color-down)' }}>
+                      {signed(p.profit_loss)} <span className="text-[11px]">({p.profit_loss_pct >= 0 ? '+' : ''}{fmt(p.profit_loss_pct, 1)} %)</span>
+                    </p>
                   </div>
-                  <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-gray-400">
-                    <span>Mise : <span className="text-white font-mono">{pos.buy_price.toFixed(4)}</span></span>
-                    <span>Valeur : <span className="text-white font-mono">{pos.current_value.toFixed(4)}</span></span>
-                    {pos.entry_spot > 0 && (
-                      <span>Entrée : <span className="text-white font-mono">{pos.entry_spot.toFixed(4)}</span></span>
-                    )}
-                    {pos.current_spot > 0 && (
-                      <span>Spot actuel : <span className={`font-mono font-semibold ${pos.current_spot >= pos.entry_spot ? 'text-green-400' : 'text-red-400'}`}>{pos.current_spot.toFixed(4)}</span></span>
-                    )}
-                    <span className={`font-semibold ${pos.profit_loss >= 0 ? 'text-green-400' : 'text-red-400'}`}>
-                      {pos.profit_loss_pct >= 0 ? '+' : ''}{pos.profit_loss_pct.toFixed(2)}%
-                    </span>
+                  <div className="flex flex-wrap gap-x-3 text-[11px] mt-1" style={{ color: 'var(--text-muted)' }}>
+                    <span>Mise <span className="font-mono" style={{ color: 'var(--text-secondary)' }}>{fmt(p.buy_price)}</span></span>
+                    <span>Valeur <span className="font-mono" style={{ color: 'var(--text-secondary)' }}>{fmt(p.current_value)}</span></span>
+                    {p.entry_spot > 0 && <span>Entrée <span className="font-mono">{p.entry_spot}</span></span>}
+                    {p.current_spot > 0 && <span>Actuel <span className="font-mono">{p.current_spot}</span></span>}
                   </div>
                 </div>
-              ))}
-            </div>
-          )}
-        </div>
+              )
+            })}
+          </div>
+        )
       )}
 
-      {/* Onglet Historique */}
       {tab === 'history' && (
-        <div>
-          {transactions.length === 0 ? (
-            <p className="text-gray-500 text-sm text-center py-4">Aucune transaction</p>
-          ) : (
-            <div className="space-y-1.5 max-h-64 overflow-y-auto">
-              {transactions.map(tx => (
-                <div key={tx.transaction_id} className="flex justify-between items-center py-1.5 px-2 rounded-lg bg-gray-700/30 text-xs">
-                  <div>
-                    <span className="text-gray-300 capitalize">{tx.action}</span>
-                    {tx.symbol && <span className="text-gray-500 ml-2">{tx.symbol.split(' ')[0]}</span>}
-                    <p className="text-gray-600">{formatTime(tx.timestamp)}</p>
-                  </div>
-                  <div className="text-right">
-                    <p className={`font-mono font-semibold ${tx.amount >= 0 ? 'text-green-400' : 'text-red-400'}`}>
-                      {tx.amount >= 0 ? '+' : ''}{tx.amount.toFixed(2)}
-                    </p>
-                    <p className="text-gray-500">Solde : {tx.balance_after.toFixed(2)}</p>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
+        contracts.length === 0 ? (
+          <p className="text-sm text-center py-4" style={{ color: 'var(--text-muted)' }}>Aucun contrat récent</p>
+        ) : (
+          <div className="overflow-x-auto max-h-80 overflow-y-auto">
+            <table className="w-full text-xs">
+              <thead className="sticky top-0" style={{ background: 'var(--bg-surface, var(--bg-stat))' }}>
+                <tr style={{ color: 'var(--text-muted)' }}>
+                  <th className="text-left font-semibold py-1.5">Heure</th>
+                  <th className="text-left font-semibold py-1.5">Actif</th>
+                  <th className="text-left font-semibold py-1.5">Type</th>
+                  <th className="text-right font-semibold py-1.5">Mise</th>
+                  <th className="text-right font-semibold py-1.5">Résultat</th>
+                </tr>
+              </thead>
+              <tbody>
+                {contracts.map(c => (
+                  <tr key={c.id} style={{ borderTop: '1px solid var(--border-subtle)' }} title={c.description}>
+                    <td className="py-1.5 font-mono" style={{ color: 'var(--text-muted)' }}>{time(c.time)}</td>
+                    <td className="py-1.5" style={{ color: 'var(--text-primary)' }}>{assetLabel(c.symbol)}</td>
+                    <td className="py-1.5" style={{ color: isUp(c.type) ? 'var(--color-up)' : 'var(--color-down)' }}>{contractLabel(c.type)}</td>
+                    <td className="py-1.5 text-right font-mono">{fmt(c.stake)}</td>
+                    <td className="py-1.5 text-right font-mono font-semibold"
+                      style={{ color: !c.closed ? 'var(--text-muted)' : c.result >= 0 ? 'var(--color-up)' : 'var(--color-down)' }}>
+                      {c.closed ? signed(c.result) : 'en cours'}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )
       )}
     </div>
   )

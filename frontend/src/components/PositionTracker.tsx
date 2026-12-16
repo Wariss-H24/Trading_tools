@@ -1,7 +1,10 @@
 /**
  * Suivi de positions — style capture (tableau + formulaire + plan de position)
  */
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { useSettings } from '../store/settingsStore'
+import { useLotSpec } from '../hooks/useLotSpec'
+import { formatLot, lotError, lotSpecFor } from '../utils/lots'
 import { useMarketStore } from '../store/marketStore'
 import { useShallow } from 'zustand/react/shallow'
 import { IconArrowDown, IconArrowUp, IconBarChart, IconInfo, IconShieldAlert, IconX } from './Icon'
@@ -36,7 +39,9 @@ function computePositionAnalysis(
   const pipSize  = PIP_SIZE[pos.symbol] ?? 0.01
   const rawDiff  = pos.direction === 'BUY' ? currentPrice - pos.entryPrice : pos.entryPrice - currentPrice
   const pnlPips  = rawDiff / pipSize
-  const pnl      = Math.round(rawDiff * pos.lot * 100) / 100
+  // Gain/perte = variation × volume × taille de contrat (10 pour le Step Index)
+  const contract = lotSpecFor(pos.symbol, useSettings.getState().lotSpecs).contract
+  const pnl      = Math.round(rawDiff * pos.lot * contract * 100) / 100
 
   const tpMult   = confidence >= 80 ? 2.5 : confidence >= 60 ? 1.8 : 1.2
   const slMult   = 1.5
@@ -95,7 +100,11 @@ function NewPositionForm({
 }) {
   const { addPosition } = usePositionTracker()
   const [direction, setDirection] = useState<TradeDirection>('BUY')
-  const [lot,   setLot]   = useState('0.01')
+  const spec = useLotSpec(currentSymbol)
+  const [lot,   setLot]   = useState(() => formatLot(spec.min, spec))
+  // Changement d'actif ou de règle → repartir du volume minimum de l'actif
+  useEffect(() => { setLot(formatLot(spec.min, spec)) }, [spec])
+  const lotProblem = lot ? lotError(parseFloat(lot), spec) : null
   const [entry, setEntry] = useState(analysis?.price ? String(analysis.price.toFixed(4)) : '')
   const [tp,    setTp]    = useState(analysis?.position?.take_profit ? String(analysis.position.take_profit.toFixed(2)) : '')
   const [error, setError] = useState('')
@@ -107,7 +116,8 @@ function NewPositionForm({
   const handleAdd = () => {
     const lotVal   = parseFloat(lot)
     const entryVal = parseFloat(entry)
-    if (isNaN(lotVal) || lotVal <= 0)    { setError('Lot invalide');           return }
+    const lotMsg = lotError(lotVal, spec)
+    if (lotMsg)                          { setError(lotMsg);                   return }
     if (isNaN(entryVal) || entryVal <= 0) { setError("Prix d'entrée invalide"); return }
     setError('')
     addPosition({ symbol: currentSymbol, direction, lot: lotVal, entryPrice: entryVal, tpMT5: tp ? parseFloat(tp) : null })
@@ -153,12 +163,17 @@ function NewPositionForm({
           <div>
             <p className="section-label mb-1.5">Volume (lot)</p>
             <input
-              type="number" min="0.01" step="0.01" value={lot}
+              type="number" min={spec.min} max={spec.max} step={spec.step} value={lot}
               onChange={e => setLot(e.target.value)}
-              placeholder="0.01"
+              placeholder={formatLot(spec.min, spec)}
               className="input-base w-full"
               aria-label="Volume en lot"
+              aria-invalid={lotProblem ? true : undefined}
+              style={lotProblem ? { borderColor: 'var(--color-down)' } : undefined}
             />
+            <p className="text-[10px] mt-1" style={{ color: lotProblem ? 'var(--color-down)' : 'var(--text-faint)' }}>
+              {lotProblem ?? `min ${formatLot(spec.min, spec)} · pas ${spec.step} · max ${formatLot(spec.max, spec)}`}
+            </p>
           </div>
           <div>
             <p className="section-label mb-1.5">Prix d'entrée</p>
@@ -359,7 +374,7 @@ function ActivePositionsTable({
                       </span>
                     </td>
                     {/* Lot */}
-                    <td className="px-4 py-3 font-mono text-zinc-200 text-sm">{pos.lot.toFixed(2)}</td>
+                    <td className="px-4 py-3 font-mono text-zinc-200 text-sm">{formatLot(pos.lot, lotSpecFor(pos.symbol, useSettings.getState().lotSpecs))}</td>
                     {/* Entrée */}
                     <td className="px-4 py-3 font-mono text-zinc-200 text-sm">{pos.entryPrice.toFixed(2)}</td>
                     {/* TP/SL */}

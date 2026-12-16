@@ -5,6 +5,7 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import type { Timeframe } from './marketStore'
+import type { LotSpec } from '../utils/lots'
 
 export type ThemeMode = 'dark' | 'light'
 export type TerminalLayout = 'focus' | 'grid'
@@ -60,6 +61,8 @@ export interface SettingsState {
     riskPerTradePct: number   // % du capital risqué par trade (calculateur)
   }
   strategies: StrategySettings
+  /** Volumes MT5 modifiés par l'utilisateur (par symbole), fusionnés avec utils/lots.ts */
+  lotSpecs: Record<string, Partial<LotSpec>>
 
   setTheme: (t: ThemeMode) => void
   toggleTheme: () => void
@@ -70,12 +73,13 @@ export interface SettingsState {
   setSound: (patch: Partial<SettingsState['sound']>) => void
   setRisk: (patch: Partial<SettingsState['risk']>) => void
   setStrategies: (patch: Partial<StrategySettings>) => void
+  setLotSpec: (symbol: string, patch: Partial<LotSpec> | null) => void
   importSettings: (data: Partial<PersistedSettings>) => void
   reset: () => void
 }
 
 export type PersistedSettings = Pick<SettingsState,
-  'theme' | 'chart' | 'terminalLayout' | 'terminalTimeframe' | 'notifications' | 'sound' | 'risk' | 'strategies'>
+  'theme' | 'chart' | 'terminalLayout' | 'terminalTimeframe' | 'notifications' | 'sound' | 'risk' | 'strategies' | 'lotSpecs'>
 
 const legacyTheme = (): ThemeMode =>
   (typeof localStorage !== 'undefined' && localStorage.getItem('theme') === 'light') ? 'light' : 'dark'
@@ -96,6 +100,7 @@ export const DEFAULT_SETTINGS: PersistedSettings = {
     min_score: 80,
     strict: true,
   },
+  lotSpecs: {},
 }
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
@@ -135,6 +140,12 @@ export const useSettings = create<SettingsState>()(
       setSound: (patch) => set((s) => ({ sound: { ...s.sound, ...patch } })),
       setRisk: (patch) => set((s) => ({ risk: { ...s.risk, ...patch } })),
       setStrategies: (patch) => set((s) => ({ strategies: sanitizeStrategies(s.strategies, patch) })),
+      setLotSpec: (symbol, patch) => set((s) => {
+        const next = { ...s.lotSpecs }
+        if (patch === null) delete next[symbol]
+        else next[symbol] = { ...(next[symbol] ?? {}), ...patch }
+        return { lotSpecs: next }
+      }),
       importSettings: (data) => set((s) => ({
         theme: data.theme === 'light' || data.theme === 'dark' ? data.theme : s.theme,
         chart: { ...s.chart, ...(data.chart ?? {}) },
@@ -144,6 +155,7 @@ export const useSettings = create<SettingsState>()(
         sound: { ...s.sound, ...(data.sound ?? {}) },
         risk: { ...s.risk, ...(data.risk ?? {}) },
         strategies: sanitizeStrategies(s.strategies, data.strategies),
+        lotSpecs: data.lotSpecs && typeof data.lotSpecs === 'object' ? data.lotSpecs : s.lotSpecs,
       })),
       reset: () => set({ ...DEFAULT_SETTINGS }),
     }),
@@ -159,7 +171,7 @@ export const useSettings = create<SettingsState>()(
       partialize: (s): PersistedSettings => ({
         theme: s.theme, chart: s.chart, terminalLayout: s.terminalLayout,
         terminalTimeframe: s.terminalTimeframe, notifications: s.notifications,
-        sound: s.sound, risk: s.risk, strategies: s.strategies,
+        sound: s.sound, risk: s.risk, strategies: s.strategies, lotSpecs: s.lotSpecs,
       }),
       // Nouvelles clés ajoutées plus tard → fusion profonde avec les défauts
       merge: (persisted, current) => {
@@ -172,6 +184,7 @@ export const useSettings = create<SettingsState>()(
           sound: { ...current.sound, ...(p.sound ?? {}) },
           risk: { ...current.risk, ...(p.risk ?? {}) },
           strategies: sanitizeStrategies(current.strategies, p.strategies),
+          lotSpecs: p.lotSpecs ?? {},
         }
       },
     },

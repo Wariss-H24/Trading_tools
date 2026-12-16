@@ -43,6 +43,7 @@ logging.getLogger("uvicorn.access").setLevel(logging.WARNING)
 logging.getLogger("uvicorn.error").setLevel(logging.WARNING)
 logging.getLogger("watchfiles").setLevel(logging.WARNING)
 logging.getLogger("websockets").setLevel(logging.WARNING)
+logging.getLogger("httpx").setLevel(logging.WARNING)
 logger = logging.getLogger(__name__)
 
 app = FastAPI(
@@ -175,10 +176,8 @@ async def _connect_account(mgr):
     for attempt in range(3):
         ok = await mgr.connect_and_authorize()
         if ok:
-            await mgr.fetch_account_info()
-            logger.info(f"Compte connecté : {mgr.info.loginid if mgr.info else 'N/A'}")
             return
-        logger.warning(f"Tentative {attempt+1}/3 échouée — retry dans 5s")
+        logger.warning(f"Compte Deriv : tentative {attempt+1}/3 échouée ({mgr.get_status().get('error')}) — nouvel essai dans 5 s")
         await asyncio.sleep(5)
     logger.error("Impossible de connecter le compte après 3 tentatives")
 

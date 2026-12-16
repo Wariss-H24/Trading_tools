@@ -332,7 +332,10 @@ Au clic → appel `POST /settings/symbol` + `store.setCurrentSymbol()`.
 
 **`PositionTracker`** — suivi manuel des positions ouvertes (style MT5).
 
-(`AccountPanel` / `AccountWidget` existent mais ne sont pas affichés actuellement.)
+**`AccountWidget`** — solde du compte Deriv (DÉMO / RÉEL) dans l'en-tête ; clic → page Positions.
+
+**`AccountPanel`** — page Positions : solde, positions ouvertes avec P/L, derniers contrats (type, mise, résultat).
+Données : `store/accountStore.ts`, rafraîchi toutes les 15 s par `useAccountPolling` (pause si l'onglet est caché).
 
 ---
 
@@ -362,8 +365,8 @@ Le projet peut être déployé sur :
 
 Variables d'environnement nécessaires :
 ```
-DERIV_APP_ID=1089
-DERIV_API_TOKEN=  (optionnel — pour voir le solde et les positions)
+DERIV_APP_ID=1089 (ou l'App ID de votre application developers.deriv.com, requis pour le compte)
+DERIV_API_TOKEN=  (optionnel — token « pat_… » pour voir le solde et les contrats)
 ```
 
 ---

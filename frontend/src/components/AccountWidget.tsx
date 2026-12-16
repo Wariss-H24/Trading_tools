@@ -1,150 +1,58 @@
 /**
- * Widget compact de connexion compte Deriv — affiché dans le header.
- * Montre : solde, loginid, bouton de connexion/refresh.
- * Clique → ouvre le panneau complet dans les détails.
+ * Solde du compte Deriv dans l'en-tête. Clic → page Positions (détail du compte).
+ * Rien n'est affiché si aucun token n'est configuré dans backend/.env.
  */
-import { useState, useEffect } from 'react'
-import { API_URL } from '../utils/api'
-import { IconChevronRight, IconKey, IconRefresh, IconX } from './Icon'
+import { useShallow } from 'zustand/react/shallow'
+import { useAccountStore } from '../store/accountStore'
+import { useMarketStore } from '../store/marketStore'
 
-interface AccountSummary {
-  loginid: string
-  balance: number
-  currency: string
-  is_virtual: boolean
-  account_type: string
-}
+const fmt = (n: number) => n.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
-interface Props {
-  onOpenDetails: () => void
-}
+export function AccountWidget() {
+  const { status, info, error, nOpen } = useAccountStore(useShallow(s => ({
+    status: s.status, info: s.info, error: s.error, nOpen: s.positions.length,
+  })))
+  const setView = useMarketStore(s => s.setCurrentView)
 
-export function AccountWidget({ onOpenDetails }: Props) {
-  const [account, setAccount] = useState<AccountSummary | null>(null)
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const [tokenInput, setTokenInput] = useState('')
-  const [showTokenInput, setShowTokenInput] = useState(false)
+  if (status === 'not_configured' || status === 'idle') return null
 
-  const fetchAccount = async () => {
-    setLoading(true)
-    setError(null)
-    try {
-      const res = await fetch(`${API_URL}/account/info`)
-      if (res.ok) {
-        const data = await res.json()
-        setAccount(data)
-        setShowTokenInput(false)
-      } else {
-        const err = await res.json()
-        setError(err.detail ?? 'Non connecté')
-        setShowTokenInput(true)
-      }
-    } catch {
-      setError('Backend inaccessible')
-    } finally {
-      setLoading(false)
+  if (!info) {
+    if (status === 'loading') {
+      return <div className="h-8 w-28 rounded-lg animate-pulse" style={{ background: 'var(--bg-stat)' }} aria-hidden />
     }
-  }
-
-  const saveToken = async () => {
-    if (!tokenInput.trim()) return
-    try {
-      // Envoyer le token au backend via un endpoint dédié
-      const res = await fetch(`${API_URL}/account/set-token`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ token: tokenInput.trim() }),
-      })
-      if (res.ok) {
-        setTokenInput('')
-        setShowTokenInput(false)
-        await fetchAccount()
-      } else {
-        setError('Token invalide')
-      }
-    } catch {
-      setError('Erreur de connexion')
-    }
-  }
-
-  useEffect(() => { fetchAccount() }, [])
-
-  // ── Compte connecté ──
-  if (account) {
     return (
-      <div className="flex items-center gap-2">
-        <button
-          onClick={() => { onOpenDetails(); fetchAccount() }}
-          className="btn py-1.5 rounded-lg bg-white/[0.03] hover:bg-white/[0.06]"
-          title="Voir le compte Deriv"
-        >
-          <div className={`w-2 h-2 rounded-full ${account.is_virtual ? 'bg-amber-400' : 'bg-emerald-400'}`} />
-          <div className="text-left">
-            <p className="text-white text-xs font-semibold leading-none">
-              {account.balance.toFixed(2)} {account.currency}
-            </p>
-            <p className="text-zinc-400 text-xs leading-none mt-0.5">
-              {account.loginid} · {account.is_virtual ? 'Démo' : 'Réel'}
-            </p>
-          </div>
-          <span className="text-zinc-500">
-            <IconChevronRight size={16} />
-          </span>
-        </button>
-        <button
-          onClick={fetchAccount}
-          disabled={loading}
-          className="inline-flex items-center justify-center rounded-lg border border-white/10 bg-white/[0.03] px-2 py-2 text-zinc-300 transition-colors hover:bg-white/[0.06] disabled:opacity-50"
-          title="Rafraîchir"
-        >
-          <IconRefresh size={16} className={loading ? 'animate-spin' : ''} />
-        </button>
-      </div>
+      <button onClick={() => setView('positions')} title={error ?? undefined}
+        className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold"
+        style={{ background: 'var(--bg-stat)', border: '1px solid var(--border-base)', color: 'var(--color-down)' }}>
+        <span className="w-1.5 h-1.5 rounded-full" style={{ background: 'var(--color-down)' }} />
+        Compte Deriv indisponible
+      </button>
     )
   }
 
-  // ── Non connecté — affiche bouton + optionnel champ token ──
   return (
-    <div className="flex items-center gap-2">
-      {!showTokenInput ? (
-        <button
-          onClick={() => setShowTokenInput(true)}
-          className="btn btn-strong py-1.5 rounded-lg text-xs"
-        >
-          <IconKey size={14} />
-          Connecter compte Deriv
-        </button>
-      ) : (
-        <div className="flex items-center gap-2">
-          <input
-            type="password"
-            placeholder="Token API Deriv..."
-            value={tokenInput}
-            onChange={e => setTokenInput(e.target.value)}
-            onKeyDown={e => e.key === 'Enter' && saveToken()}
-            className="bg-black/20 border border-white/10 text-white text-xs rounded-lg px-3 py-1.5 w-56
-                       focus:outline-none focus:border-cyan-500/40 placeholder-zinc-500"
-            autoFocus
-          />
-          <button
-            onClick={saveToken}
-            disabled={!tokenInput.trim() || loading}
-            className="btn btn-strong py-1.5 rounded-lg text-xs disabled:opacity-50"
-          >
-            {loading ? '...' : 'OK'}
-          </button>
-          <button
-            onClick={() => { setShowTokenInput(false); setTokenInput('') }}
-            className="inline-flex items-center justify-center rounded-lg border border-white/10 bg-white/[0.03] px-2 py-2 text-zinc-300 transition-colors hover:bg-white/[0.06]"
-          >
-            <IconX size={14} />
-          </button>
-        </div>
-      )}
-      {error && !showTokenInput && (
-        <span className="text-red-400 text-xs">{error}</span>
-      )}
-    </div>
+    <button onClick={() => setView('positions')}
+      title={`Compte ${info.is_virtual ? 'démo' : 'réel'} ${info.loginid}${status === 'error' && error ? ` — dernière mise à jour échouée : ${error}` : ''}`}
+      className="inline-flex items-center gap-2 px-2.5 py-1 rounded-lg transition-colors"
+      style={{ background: 'var(--bg-stat)', border: '1px solid var(--border-base)' }}
+      aria-label={`Solde ${fmt(info.balance)} ${info.currency}, voir le compte`}>
+      <span className="text-[10px] font-bold px-1.5 py-0.5 rounded"
+        style={info.is_virtual
+          ? { background: 'rgba(251,191,36,0.15)', color: '#fbbf24' }
+          : { background: 'rgba(78,222,163,0.15)', color: 'var(--accent)' }}>
+        {info.is_virtual ? 'DÉMO' : 'RÉEL'}
+      </span>
+      <span className="text-left leading-tight">
+        <span className="block text-[13px] font-mono font-semibold" style={{ color: 'var(--text-primary)' }}>
+          {fmt(info.balance)} <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>{info.currency}</span>
+        </span>
+        {nOpen > 0 && (
+          <span className="hidden sm:block text-[10px]" style={{ color: 'var(--text-muted)' }}>
+            {nOpen} position{nOpen > 1 ? 's' : ''} ouverte{nOpen > 1 ? 's' : ''}
+          </span>
+        )}
+      </span>
+      {status === 'error' && <span className="w-1.5 h-1.5 rounded-full" style={{ background: 'var(--color-down)' }} aria-hidden />}
+    </button>
   )
 }

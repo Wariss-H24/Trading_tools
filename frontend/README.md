@@ -50,6 +50,11 @@ Persistés dans `localStorage` (clé `tt-settings`, version 2) : thème, graphiq
 - Bornes identiques au backend (`backend/app/analysis/strategies/config.py`) : consensus 3 → nombre de stratégies activées, score 75 → 95, poids ×0,5 → ×3, au moins 3 stratégies activées.
 - Passage à la version 2 : les anciens réglages de stratégies (4 stratégies, P2dro ×2) sont remplacés par les valeurs recommandées ; les autres réglages sont conservés.
 
+## Compte Deriv et volumes MT5
+
+- `store/accountStore.ts` + `hooks/useAccountPolling.ts` : solde, positions ouvertes et derniers contrats (`/account/info|positions|transactions`), rafraîchis toutes les 15 s quand l'onglet est visible. Affichés par `AccountWidget` (en-tête) et `AccountPanel` (page Positions).
+- `utils/lots.ts` : volume minimum, pas, maximum et taille de contrat MT5 par actif, `sizeLots()` (volume conseillé) et `lotError()` (volume refusé par MT5). Réglages utilisateur dans `settingsStore.lotSpecs` (Paramètres → Volumes MT5), lus via `hooks/useLotSpec.ts`.
+
 ## Déploiement
 
 Vercel (`vercel.json`). Définir `VITE_WS_URL` avec l'URL du backend de production.

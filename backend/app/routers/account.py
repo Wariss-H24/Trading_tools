@@ -32,7 +32,7 @@ async def get_account_info():
     info = await account_manager.fetch_account_info()
     if not info:
         raise HTTPException(
-            status_code=500,
+            status_code=502,
             detail=account_manager.get_status().get("error") or "Impossible de récupérer les infos du compte",
         )
     return info.to_dict()
@@ -42,6 +42,8 @@ async def get_account_info():
 async def get_positions():
     """Positions (contrats) ouvertes."""
     _check_token()
+    if not await account_manager.refresh():
+        raise HTTPException(status_code=502, detail=account_manager.get_status().get("error"))
     positions = await account_manager.fetch_open_positions()
     return {
         "count": len(positions),
@@ -53,6 +55,8 @@ async def get_positions():
 async def get_transactions(limit: int = 20):
     """Historique des transactions récentes."""
     _check_token()
+    if not await account_manager.refresh():
+        raise HTTPException(status_code=502, detail=account_manager.get_status().get("error"))
     txs = await account_manager.fetch_transactions(limit=limit)
     return {
         "count": len(txs),
@@ -64,6 +68,7 @@ async def get_transactions(limit: int = 20):
 async def connect_account():
     """Force une reconnexion et retourne les infos du compte."""
     _check_token()
+    account_manager.invalidate()
     info = await account_manager.fetch_account_info()
     if info:
         return {
@@ -88,6 +93,7 @@ async def set_token(body: dict):
 
     # Mettre à jour le token en mémoire
     settings.set_token(token)
+    account_manager.invalidate()
 
     # Tester immédiatement
     info = await account_manager.fetch_account_info()

@@ -1,3 +1,4 @@
+import { AccountPanel } from '../components/AccountPanel'
 import { AssetSelector } from '../components/AssetSelector'
 import { CapitalSettings } from '../components/CapitalSettings'
 import { DecisionBanner } from '../components/DecisionBanner'
@@ -21,6 +22,8 @@ export function PositionsView() {
         <AssetSelector onSelect={setCurrentSymbol} />
         <CapitalSettings />
       </div>
+
+      <AccountPanel />
 
       <PositionTracker />
 

@@ -1,7 +1,11 @@
 /**
  * Carte de position — TP, SL, lots, durée, répétitions, sortie.
  */
+import { useShallow } from 'zustand/react/shallow'
 import { useMarketStore } from '../store/marketStore'
+import { useSettings } from '../store/settingsStore'
+import { useLotSpec } from '../hooks/useLotSpec'
+import { formatLot, sizeLots } from '../utils/lots'
 import { IconArrowDown, IconArrowUp, IconClock, IconInfo, IconRefresh } from './Icon'
 
 function Row({ label, value, color }: { label: string; value: string; color?: string }) {
@@ -14,7 +18,9 @@ function Row({ label, value, color }: { label: string; value: string; color?: st
 }
 
 export function PositionCard() {
-  const analysis = useMarketStore(s => s.analysis)
+  const { analysis, symbol, baseAmount } = useMarketStore(useShallow(s => ({ analysis: s.analysis, symbol: s.currentSymbol, baseAmount: s.baseAmount })))
+  const riskPct = useSettings(s => s.risk.riskPerTradePct)
+  const spec = useLotSpec(symbol)
   const pos = analysis?.position
   const sig = analysis?.signal
 
@@ -32,6 +38,8 @@ export function PositionCard() {
   }
 
   const isBuy = pos.direction === 'BUY'
+  const riskUsd = (baseAmount * riskPct) / 100
+  const sizing = sizeLots(riskUsd, Math.abs(pos.entry_price - pos.stop_loss), spec)
   const dirColor = isBuy ? 'text-green-400' : 'text-red-400'
   const dirBg = isBuy ? 'bg-green-500/10 border-green-500/30' : 'bg-red-500/10 border-red-500/30'
 
@@ -63,13 +71,34 @@ export function PositionCard() {
         </div>
       </div>
 
+      {/* Volume MT5 conforme aux règles de l'actif */}
+      {sizing && (
+        <div className="rounded-lg px-3 py-2 mb-4 border"
+          style={sizing.belowMin
+            ? { borderColor: 'rgba(242,84,107,0.35)', background: 'rgba(242,84,107,0.08)' }
+            : { borderColor: 'rgba(78,222,163,0.25)', background: 'rgba(78,222,163,0.08)' }}>
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold" style={{ color: 'var(--text-secondary)' }}>Volume MT5 conseillé</span>
+            <span className="font-mono font-bold text-sm" style={{ color: sizing.belowMin ? 'var(--color-down)' : 'var(--accent)' }}>
+              {formatLot(sizing.lots, spec)} lot
+            </span>
+          </div>
+          <p className="text-[11px] mt-1" style={{ color: 'var(--text-muted)' }}>
+            Risque {sizing.risk.toFixed(2)} $ au stop ({riskPct} % visé = {riskUsd.toFixed(2)} $) · min {formatLot(spec.min, spec)} · pas {spec.step}
+          </p>
+          {sizing.belowMin && (
+            <p className="text-[11px] mt-1" style={{ color: 'var(--color-down)' }}>
+              Même au volume minimum, ce trade risque {((sizing.risk / baseAmount) * 100).toFixed(1)} % du capital : à éviter.
+            </p>
+          )}
+        </div>
+      )}
+
       {/* Détails */}
       <div className="space-y-0 mb-4">
         <Row label="Risk/Reward" value={`1 : ${pos.risk_reward.toFixed(2)}`}
           color={pos.risk_reward >= 1.5 ? 'text-green-400' : 'text-yellow-400'} />
-        <Row label="Mise par lot" value={`${pos.lot_size.toFixed(2)}$`} />
-        <Row label="Nombre de lots" value={`${pos.nb_lots} lot${pos.nb_lots > 1 ? 's' : ''}`} />
-        <Row label="Mise totale" value={`${pos.total_stake.toFixed(2)}$`} />
+        <Row label="Mise options (Deriv Trader)" value={`${pos.total_stake.toFixed(2)}$`} />
         <Row label="Gain potentiel" value={`+${pos.potential_gain.toFixed(2)}$`} color="text-green-400" />
         <Row label="Perte max" value={`-${pos.potential_loss.toFixed(2)}$`} color="text-red-400" />
       </div>

@@ -33,7 +33,8 @@ Assistant d'aide à la décision connecté à Deriv : analyse multi-timeframe en
 - **Terminal multi-TF**, **Scanner** de tous les actifs, **alertes de prix**, notifications navigateur et sons.
 - **Journal de forward test** (signal vs contrôle inverse) avec statistiques et courbe d'équité.
 - **Backtester** hors ligne sur l'historique Deriv, avec test nul (entrées aléatoires).
-- **Compte Deriv** (optionnel, côté API) : solde, positions ouvertes, historique. Les composants `AccountPanel` / `AccountWidget` existent mais ne sont pas encore affichés dans l'interface.
+- **Compte Deriv Options / Deriv Trader** (optionnel) : solde dans l'en-tête, positions ouvertes et derniers contrats dans la page Positions. Les comptes MT5 ne sont pas accessibles par l'API Deriv.
+- **Volumes MT5 conformes** : minimum, pas et maximum de chaque actif (réglables), vérifiés au calcul et à la saisie des lots.
 - Thème sombre / clair, application installable (PWA).
 
 ---
@@ -108,7 +109,7 @@ deriv-ai-trading-assistant/
 │   │   ├── tick_store.py            # 500 derniers ticks
 │   │   ├── candle_store.py          # Bougies OHLC par TF (1min/5min/15min/30min/1h)
 │   │   ├── assets.py                # Catalogue des actifs (Volatility/Boom/Crash/Step)
-│   │   ├── account.py               # Compte Deriv (solde, positions)
+│   │   ├── account.py               # Compte Deriv : nouvelle API (comptes → OTP → WebSocket), cache 10 s
 │   │   ├── journal.py               # Journal de forward test (SQLite)
 │   │   ├── live_state.py            # État partagé (capital, dernière analyse)
 │   │   ├── connection_manager.py    # Diffusion WebSocket vers les navigateurs
@@ -269,9 +270,9 @@ Le **calculateur de risque** du Dashboard calcule la taille de position : risque
 | Terminal | Graphiques des 5 timeframes : disposition « Focus » ou « Grille ». Raccourcis : 1–5 = TF, G = disposition, F = plein écran |
 | Scanner | Tous les actifs sur M5 : tendance, RSI, volatilité, score (rafraîchi toutes les 60 s) |
 | Analyse | Contexte, confirmation, stratégies et consensus, FVG, ordres en attente, MTF, flux de ticks |
-| Positions | Choix de l'actif et du capital, plan de position, ordres en attente, suivi manuel des positions (style MT5) |
+| Positions | Choix de l'actif et du capital, **compte Deriv** (solde, positions ouvertes, derniers contrats), plan de position avec volume MT5 conseillé, ordres en attente, suivi manuel des positions (lots vérifiés) |
 | Historique | Journal : statistiques, signal vs contrôle, entonnoir des rejets, graphiques de performance |
-| Paramètres | Apparence, marché et risque, **stratégies** (consensus, score, mode strict, poids), graphiques, notifications et son, export / import, état du système |
+| Paramètres | Apparence, marché et risque, **volumes MT5** (min / pas / max / contrat par actif), **stratégies** (consensus, score, mode strict, poids), graphiques, notifications et son, export / import, état du système |
 | Guide | Mode d'emploi et règles d'entrée |
 
 Les réglages sont enregistrés dans le navigateur (`localStorage`, clé `tt-settings`). Les réglages de stratégies sont envoyés au backend à chaque modification et à chaque reconnexion.
@@ -353,14 +354,27 @@ Le backtest n'entre que lorsque le moteur valide (`enter_now`), comme en direct.
 ### `backend/.env`
 
 ```env
-DERIV_APP_ID=1089
-DERIV_API_TOKEN=            # optionnel : solde et positions du compte
+DERIV_APP_ID=1089           # ou l'App ID de votre application (requis pour le compte)
+DERIV_API_TOKEN=            # optionnel : token « pat_… » pour le solde et les contrats
+# DERIV_ACCOUNT_APP_ID=     # App ID réservé au compte si DERIV_APP_ID reste à 1089
+# DERIV_ACCOUNT_TYPE=demo   # demo (défaut) ou real ; DERIV_ACCOUNT_ID=DOT… pour un compte précis
 ALLOWED_ORIGINS=["http://localhost:5173","http://localhost:3000"]
 # DERIV_WS_URL=wss://api.derivws.com/trading/v1/options/ws/public   (valeur par défaut)
 # DERIV_DEBUG_RAW=1          # journaliser chaque message brut Deriv
 ```
 
-Créer un token : https://app.deriv.com/account/api-token (droits **Read**, + **Trade** pour les positions).
+### Connecter le compte Deriv (nouvelle API)
+
+Deriv a remplacé l'ancienne autorisation par WebSocket. Il faut désormais, sur **developers.deriv.com** :
+
+1. **Dashboard → Apps** : enregistrer une application de type **PAT** → noter son **App ID** ;
+2. **API tokens** : créer un token `pat_…` (droits *Account management* + *Trade*), après l'application.
+
+Le serveur liste les comptes (`GET /trading/v1/options/accounts`, en-têtes `Authorization: Bearer` + `Deriv-App-ID`), demande une URL à code unique (`POST …/accounts/{id}/otp`), puis lit `balance`, `portfolio`, `proposal_open_contract` et `statement` sur ce WebSocket. Seuls les comptes **Options / Deriv Trader** sont visibles : pas les comptes MT5.
+
+### Volumes MT5
+
+`frontend/src/utils/lots.ts` contient le volume minimum, le pas, le maximum et la taille de contrat de chaque actif (tableaux publics 2026, pas un document officiel Deriv ; en cas de désaccord, le minimum le plus élevé est retenu). Ils sont modifiables dans **Paramètres → Volumes MT5** : à vérifier dans MT5 (Market Watch → Spécification). Le volume conseillé = risque ÷ (distance au stop × contrat), arrondi vers le bas au pas ; si le minimum impose un risque plus élevé, l'interface l'indique en rouge.
 
 > ⚠️ Ne jamais versionner `backend/.env` ni partager le token. `*.db`, `backend/data/cache/` et `.claude/settings/` sont exclus par `.gitignore`.
 
@@ -372,7 +386,7 @@ VITE_WS_URL=ws://localhost:8000      # URL du backend, sans /market/ws
 
 ### Production
 
-- **Backend** : Render (`render.yaml`), commande `uvicorn app.main:app --host 0.0.0.0 --port $PORT`. Renseigner `DERIV_API_TOKEN` dans le tableau de bord Render.
+- **Backend** : Render (`render.yaml`), commande `uvicorn app.main:app --host 0.0.0.0 --port $PORT`. Renseigner `DERIV_API_TOKEN` (et l'App ID de l'application) dans le tableau de bord Render.
 - **Frontend** : Vercel (`frontend/vercel.json`). Les domaines `*.vercel.app` sont autorisés par CORS.
 
 ---
@@ -387,6 +401,7 @@ VITE_WS_URL=ws://localhost:8000      # URL du backend, sans /market/ws
 | Compte Deriv, journal de forward test, backtester | ✅ |
 | Refonte : performance, Terminal, Scanner, Paramètres, alertes, PWA | ✅ |
 | Pondération des stratégies et seuils élevés | ✅ |
+| Volumes MT5 conformes, compte Deriv via la nouvelle API | ✅ |
 | 6 stratégies fusionnées (Volatilité, SMC ajoutées ; P2dro optionnelle) | ✅ |
 | Tests Boom/Crash/Step, consensus sur fenêtre glissante | 🔲 |
 | Comptes utilisateurs, exécution automatique | 🔲 |

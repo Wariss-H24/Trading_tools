@@ -1,5 +1,5 @@
 /**
- * Paramètres : apparence, marché & risque, stratégies, graphiques, notifications & son,
+ * Paramètres : apparence, marché & risque, volumes MT5, stratégies, graphiques, notifications & son,
  * sauvegarde (export / import / réinitialisation), état du système.
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react'
@@ -15,6 +15,7 @@ import { CapitalSettings } from '../components/CapitalSettings'
 import { playBeep } from '../hooks/useNotifications'
 import { API_URL } from '../utils/api'
 import { changeSymbol } from '../utils/assets'
+import { LotSpecsSection } from '../components/settings/LotSpecsSection'
 
 // ── Briques UI ────────────────────────────────────────────────────────────────
 function Section({ id, title, desc, children }: { id: string; title: string; desc?: string; children: ReactNode }) {
@@ -254,7 +255,7 @@ export function SettingsView() {
     const data: PersistedSettings & { market: { currentSymbol: string; baseAmount: number }; version: number } = {
       version: 1,
       theme: st.theme, chart: st.chart, terminalLayout: st.terminalLayout, terminalTimeframe: st.terminalTimeframe,
-      notifications: st.notifications, sound: st.sound, risk: st.risk, strategies: st.strategies,
+      notifications: st.notifications, sound: st.sound, risk: st.risk, strategies: st.strategies, lotSpecs: st.lotSpecs,
       market: { currentSymbol, baseAmount: amount },
     }
     const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }))
@@ -284,7 +285,7 @@ export function SettingsView() {
   const risked = (baseAmount * s.risk.riskPerTradePct) / 100
 
   const NAV = [
-    ['apparence', 'Apparence'], ['marche', 'Marché & risque'], ['strategies', 'Stratégies'], ['graphiques', 'Graphiques'],
+    ['apparence', 'Apparence'], ['marche', 'Marché & risque'], ['volumes', 'Volumes MT5'], ['strategies', 'Stratégies'], ['graphiques', 'Graphiques'],
     ['alertes', 'Notifications & son'], ['donnees', 'Sauvegarde'], ['systeme', 'Système'],
   ]
 
@@ -336,6 +337,8 @@ export function SettingsView() {
               onChange={v => s.setRisk({ riskPerTradePct: v })} format={v => `${v}%`} />
           </Row>
         </Section>
+
+        <LotSpecsSection Section={Section} />
 
         <StrategySection />
 

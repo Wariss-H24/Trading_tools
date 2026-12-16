@@ -12,6 +12,8 @@ import { NotificationPermission } from './components/NotificationPermission'
 import { useNotifications } from './hooks/useNotifications'
 import { usePriceAlerts } from './hooks/usePriceAlerts'
 import { useStrategySync } from './hooks/useStrategySync'
+import { useAccountPolling } from './hooks/useAccountPolling'
+import { AccountWidget } from './components/AccountWidget'
 import { AlertToasts } from './components/ui/AlertToasts'
 import { Sidebar, type AppView } from './components/Sidebar'
 import { IconMenu } from './components/Icon'
@@ -115,6 +117,7 @@ export default function App() {
   useWebSocket()
   useNotifications()
   usePriceAlerts()
+  useAccountPolling()
   useStrategySync()
   const { isReady, currentSymbol, currentView, setCurrentView } = useMarketStore(useShallow(s => ({ isReady: s.isReady, currentSymbol: s.currentSymbol, currentView: s.currentView, setCurrentView: s.setCurrentView })))
   // Booléen seul : App (et donc toute l'arborescence) ne re-rend plus à chaque analyse
@@ -272,6 +275,7 @@ export default function App() {
               <div className="flex-1" />
 
               <div className="flex items-center gap-2">
+                <AccountWidget />
                 <NotificationPermission />
                 <ThemeToggle theme={theme} onToggle={toggle} />
                 <ConnectionStatus />
