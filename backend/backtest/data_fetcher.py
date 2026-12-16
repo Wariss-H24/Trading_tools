@@ -18,8 +18,10 @@ logger = logging.getLogger(__name__)
 CACHE_DIR = Path(__file__).resolve().parent.parent / "data" / "cache"
 CACHE_DIR.mkdir(parents=True, exist_ok=True)
 
-DERIV_WS = "wss://ws.binaryws.com/websockets/v3"
-APP_ID    = "1089"
+# Même point d'accès que le backend live (l'ancien ws.binaryws.com refuse désormais)
+from app.config import settings as _settings
+DERIV_WS = _settings.deriv_ws_url
+APP_ID   = _settings.deriv_app_id
 
 # Granularités à reconstruire depuis M1
 RESAMPLE_GRANULARITIES = {
@@ -85,7 +87,9 @@ async def fetch_m1_candles(
         if age_hours < 6:
             logger.info(f"[CACHE] Chargement {cache_file.name} ({age_hours:.1f}h)")
             with open(cache_file) as f:
-                return json.load(f)
+                cached = json.load(f)
+            if cached:
+                return cached
 
     logger.info(f"[FETCH] Récupération {days}j de bougies M1 pour {symbol}...")
 
@@ -141,8 +145,9 @@ async def fetch_m1_candles(
 
     logger.info(f"[FETCH] Total : {len(unique)} bougies M1 pour {symbol}")
 
-    with open(cache_file, "w") as f:
-        json.dump(unique, f)
+    if unique:   # ne jamais mettre en cache un échec de téléchargement
+        with open(cache_file, "w") as f:
+            json.dump(unique, f)
 
     return unique
 

@@ -9,6 +9,9 @@ Chaque fichier est expliqué avec son rôle et les concepts clés.
 
 ```
 backend/
+├── run.py                   ← Lance le serveur (uvicorn)
+├── stats.py                 ← Stats du journal en ligne de commande
+├── backtest/                ← Rejoue l'historique Deriv à travers le moteur
 └── app/
     ├── main.py              ← Point d'entrée, chef d'orchestre
     ├── deriv_client.py      ← Connexion à Deriv
@@ -18,23 +21,31 @@ backend/
     ├── config.py            ← Variables d'environnement
     ├── connection_manager.py← Gestion des clients WebSocket
     ├── account.py           ← Connexion compte Deriv
+    ├── journal.py           ← Journal de forward test (SQLite)
+    ├── live_state.py        ← Capital + dernière analyse (partagés)
     ├── routers/
-    │   ├── market.py        ← Routes WebSocket + REST marché
-    │   └── account.py       ← Routes REST compte
+    │   ├── market.py        ← WebSocket, bougies, prix, scanner
+    │   ├── account.py       ← Routes REST compte
+    │   └── journal.py       ← Stats et trades du journal
     └── analysis/
         ├── engine.py        ← Moteur de décision (le cerveau)
         ├── indicators.py    ← Calculs mathématiques
         ├── market_context.py← Phase et structure du marché
         ├── signal_lock.py   ← Verrou de signal
         ├── confirmation.py  ← Validation sur N bougies
+        ├── price_action_confirm.py ← Pattern de bougie M5
         ├── position_manager.py ← TP/SL/mise
         ├── pending_order.py ← Prix cibles si signal faible
         └── strategies/
-            ├── scorer.py        ← Orchestrateur des 4 stratégies
-            ├── trend_pullback.py← Stratégie 1
-            ├── breakout_retest.py← Stratégie 2
-            ├── multi_tf.py      ← Stratégie 3
-            └── p2dro.py         ← Stratégie 4 (prioritaire)
+            ├── config.py        ← Réglages du consensus (poids, seuils)
+            ├── scorer.py        ← Consensus des 6 stratégies
+            ├── _utils.py        ← Briques communes (ATR, swings, rejets…)
+            ├── trend_pullback.py      ← Tendance + repli
+            ├── breakout_retest.py     ← Cassure + retest (niveaux H4/H1)
+            ├── multi_tf.py            ← Alignement H1 → M15 → M5
+            ├── volatility_breakout.py ← Cassure Donchian + ATR
+            ├── smc.py                 ← Smart Money (sweep → BOS → FVG/OB)
+            └── p2dro.py               ← Pin bar + divergence (désactivée par défaut)
 ```
 
 ---
@@ -66,9 +77,16 @@ while True:
 ```python
 async def on_tick_received(tick_data):
     tick_store.add(tick)           # 1. Mémoriser le prix
-    result = analyze(...)          # 2. Analyser
+    if bougie_cloturee or 1 s écoulée depuis la dernière analyse:
+        result = _run_analysis()   # 2. Analyser (+ journal + cache)
     await manager.broadcast(msg)   # 3. Envoyer au frontend
 ```
+L'analyse complète coûte ~15-20 ms de CPU : elle tourne **au plus une fois par seconde**, et
+immédiatement à la clôture d'une bougie. Le prix, lui, part à chaque tick.
+
+**Réglages des stratégies** (`GET/POST /settings/strategies`) : la page Paramètres envoie les
+poids, le consensus minimum, le score minimum et le mode strict. Le serveur borne les valeurs
+(`config.from_dict`) puis force une nouvelle analyse.
 
 **Changement d'actif** (`POST /settings/symbol`) :
 Vide les stores, réinitialise le verrou, ferme la connexion Deriv.
@@ -78,7 +96,9 @@ La boucle `while True` redémarre automatiquement avec le nouvel actif.
 
 ## `deriv_client.py` — La connexion à Deriv
 
-Utilise la bibliothèque `websockets` pour se connecter à l'API Deriv.
+Utilise la bibliothèque `websockets` pour se connecter à l'API Deriv
+(`wss://api.derivws.com/trading/v1/options/ws/public`, configurable via `DERIV_WS_URL` ;
+l'ancienne adresse `ws.binaryws.com` ne répond plus).
 
 **Pourquoi du polling et pas une souscription ?**
 L'`app_id=1089` (démo publique) ne supporte pas `subscribe:1`.
@@ -116,7 +136,7 @@ _ticks: Deque[Tick] = deque(maxlen=500)  # les 500 derniers ticks
 ```
 Quand le buffer est plein, le plus ancien tick est automatiquement supprimé.
 
-**`CandleStore`** : un buffer de 250 bougies par timeframe.
+**`CandleStore`** : un buffer de bougies par timeframe (1min, 5min, 15min, 30min, 1h).
 ```python
 _stores: dict[int, Deque[Candle]]  # granularity → deque de bougies
 ```
@@ -253,25 +273,56 @@ Si la confirmation échoue → `confirmation_ok = False` → mise = 0$ → pas d
 
 ---
 
-## `analysis/strategies/scorer.py` — L'orchestrateur
+## `analysis/strategies/` — Les 6 stratégies
 
-Lance les 4 stratégies et cherche un consensus.
+Chaque stratégie renvoie un `StrategySignal` : direction, score /100, conditions remplies et
+ratées, et `active` (score ≥ son seuil). Elles travaillent sur M15 (H1/H4/M5 selon le cas).
 
-**Règle de consensus** : minimum 3/4 stratégies doivent être d'accord.
-P2dro (stratégie 4) compte double car c'est la méthode prioritaire.
+| Fichier | Idée | Seuil |
+|---------|------|-------|
+| `trend_pullback.py` | Tendance EMA50/200 + ADX ≥ 20, repli vers l'EMA20, puis rejet / engulfing / cassure d'inside bar | 80 |
+| `breakout_retest.py` | Niveau clé H4 ou H1 cassé (≥ 0,2 ATR), retour sur le niveau, bougie de rejet | 85 |
+| `multi_tf.py` | Tendance H1, zone M15, déclencheur M5 (MACD, engulfing, RSI qui passe 50) | 70 |
+| `volatility_breakout.py` | Clôture hors du canal Donchian 20 après compression, avec expansion de l'ATR | 80 |
+| `smc.py` | Balayage de liquidité → cassure de structure (BOS/CHoCH) → 1er retour dans le FVG / order block | 80 |
+| `p2dro.py` | Pin bar H1/M30 + ligne de tendance + divergence RSI (désactivée par défaut) | 75 |
+
+`_utils.py` regroupe les briques communes : ATR de Wilder, points de swing (fractales),
+bougie de rejet, engulfing, cassure d'inside bar, regroupement de bougies (H1 → H4).
+
+---
+
+## `analysis/strategies/config.py` — Les réglages du consensus
 
 ```python
-effective_buy = len(buy_sigs) + (1 if p2dro_buy else 0)
+StrategyConfig(
+    enabled = {toutes: True, "p2dro": False},
+    weights = {toutes: 1.0},     # ×0,5 → ×3
+    min_consensus = 3,           # 3 → nombre de stratégies activées
+    min_score = 80,              # 75 → 95
+    strict = True,
+)
+```
+Planchers volontairement élevés : impossible de descendre sous 3 stratégies d'accord ni sous
+un score de 75, et au moins 3 stratégies doivent rester activées.
 
-if effective_buy >= 3:
+---
+
+## `analysis/strategies/scorer.py` — Le consensus
+
+Lance les 6 stratégies et cherche un consensus parmi celles qui sont **activées** :
+
+```python
+need = min(min_consensus, nb_activees)
+if len(buy_sigs) >= need and poids_buy > poids_sell:
     final_dir = "BUY"
-    avg_score = moyenne des scores des stratégies BUY
+    score = moyenne pondérée des scores BUY
 ```
 
-**Bonus de concordance** :
-- 4/4 stratégies d'accord → +8 pts
-- 3/4 stratégies d'accord → +5 pts
-- P2dro confirme → +10 pts supplémentaires
+**Bonus / malus** :
+- 4 stratégies ou plus d'accord → +8 pts ; 3 d'accord → +5 pts
+- P2dro (si activée) confirme → +10 ; contredit → −5
+- Trend+Pullback et Multi-TF opposées → −10
 
 **Filtres anti-faux signaux** :
 ```python
@@ -283,6 +334,8 @@ if (resistance - support) / atr < 1.5:
 if abs(close[-1] - open[-1]) > 2 * atr_mean:
     filtered_out = True
 ```
+
+**Décision** : `enter_now = non filtré ET direction ≠ NEUTRAL ET score ≥ min_score`.
 
 ---
 
@@ -320,6 +373,9 @@ def analyze(symbol, base_amount):
     # GARDE 3 : scorer bloqué → annuler
     if strategies.filtered_out:
         signal = "NEUTRAL"
+    # GARDE 3b : mode strict → sans consensus validé, pas de signal
+    elif strict and not strategies.enter_now:
+        signal = "NEUTRAL"
 
     # 4. Confirmation 3 bougies
     result.confirmation = check_confirmation(...)
@@ -337,11 +393,15 @@ def analyze(symbol, base_amount):
         signal_lock.lock(signal, duration=900 ou 600)
 ```
 
-**Les 4 gardes** sont les filtres de sécurité qui bloquent les faux signaux :
+**Les gardes** sont les filtres de sécurité qui bloquent les faux signaux :
 1. Volatilité extrême → stop
 2. Structure contradictoire → stop
 3. Scorer bloqué → stop
+3b. Mode strict : consensus ou score minimum non atteint → stop
 4. Confirmation échouée → signal visible mais mise = 0$
+
+**Mise recommandée** (`indicators.recommended_stake`) : 4 ou 5 TF alignés → jusqu'à 3 % du
+capital, 3 TF → 2 %, 2 TF → 1 %, moins → 0. La confiance module ce plafond (50 à 100 %).
 
 ---
 
@@ -364,6 +424,26 @@ Les Boom/Crash ont un facteur de 2.5 car leurs mouvements sont plus amples.
 
 ---
 
+## `journal.py` — Le forward test
+
+Chaque signal actionnable est enregistré dans `data/journal.db` avec son TP/SL, puis suivi
+tick par tick jusqu'au TP, au SL ou à 60 minutes. Au même instant, un trade **contrôle
+inverse** (direction opposée) est ouvert. Si le moteur a un vrai avantage, le signal doit
+battre nettement son contrôle. Le journal compte aussi les **raisons de rejet** de chaque
+analyse (`/journal/funnel`) pour comprendre pourquoi aucun signal ne sort.
+
+---
+
+## `backtest/` — Rejouer le passé
+
+- `data_fetcher.py` télécharge l'historique M1 depuis Deriv (cache `data/cache/`).
+- `engine.py` reconstruit les bougies 5min → 1h et rejoue le moteur bougie par bougie,
+  en n'entrant que si `enter_now` est vrai.
+- `report.py` compare au **test nul** (entrées aléatoires) : sans écart net, pas d'avantage.
+- `run.py` : `python -m backtest.run --symbol 1HZ50V --days 60 --min-score 85 --disable p2dro`.
+
+---
+
 ## Concepts clés à retenir
 
 | Concept | Explication simple |
@@ -378,3 +458,5 @@ Les Boom/Crash ont un facteur de 2.5 car leurs mouvements sont plus amples.
 | `FVG` | Zone de prix "vide" que le marché tend à combler — niveau d'entrée optimal |
 | `Signal Lock` | Le signal est figé pendant 10-15 min pour éviter les changements parasites |
 | `Confirmation` | 3 bougies consécutives doivent valider avant d'entrer — réduit les faux signaux |
+| `Consensus` | Plusieurs stratégies indépendantes doivent indiquer la même direction (3 minimum) |
+| `Contrôle inverse` | Trade opposé ouvert en même temps que le signal — sert à mesurer l'avantage réel |

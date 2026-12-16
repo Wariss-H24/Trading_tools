@@ -57,3 +57,6 @@ desktop.ini
 # ── Données locales ───────────────────────────────────────
 *.db
 .claude/settings/
+
+# Cache du backtest (données Deriv téléchargées)
+backend/data/cache/

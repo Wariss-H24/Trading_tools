@@ -18,21 +18,25 @@ export interface ChartPrefs {
   rsi: boolean
 }
 
-export type StrategyKey = 'trend_pullback' | 'breakout_retest' | 'multi_timeframe' | 'p2dro'
-export const STRATEGY_KEYS: StrategyKey[] = ['trend_pullback', 'breakout_retest', 'multi_timeframe', 'p2dro']
+export type StrategyKey =
+  | 'trend_pullback' | 'breakout_retest' | 'multi_timeframe'
+  | 'volatility_breakout' | 'smc' | 'p2dro'
+export const STRATEGY_KEYS: StrategyKey[] = [
+  'trend_pullback', 'breakout_retest', 'multi_timeframe', 'volatility_breakout', 'smc', 'p2dro',
+]
 
 /** Consensus des stratégies — envoyé au backend (POST /settings/strategies). */
 export interface StrategySettings {
   enabled: Record<StrategyKey, boolean>
   weights: Record<StrategyKey, number>
-  min_consensus: number     // 3..4 — stratégies d'accord minimum
+  min_consensus: number     // 3..6 — stratégies d'accord minimum
   min_score: number         // 75..95 — score minimum pour entrer
   strict: boolean           // pas de signal sans validation des stratégies
 }
 
 // Mêmes bornes que backend/app/analysis/strategies/config.py
 export const STRATEGY_LIMITS = {
-  consensus: { min: 3, max: 4 },
+  consensus: { min: 3, max: STRATEGY_KEYS.length },
   score: { min: 75, max: 95 },
   weight: { min: 0.5, max: 3 },
   minEnabled: 3,
@@ -85,8 +89,9 @@ export const DEFAULT_SETTINGS: PersistedSettings = {
   sound: { enabled: true, volume: 0.6 },
   risk: { riskPerTradePct: 1 },
   strategies: {
-    enabled: { trend_pullback: true, breakout_retest: true, multi_timeframe: true, p2dro: true },
-    weights: { trend_pullback: 1, breakout_retest: 1, multi_timeframe: 1, p2dro: 2 },
+    // P2dro désactivée par défaut (remplacée par SMC et Cassure de volatilité)
+    enabled: { trend_pullback: true, breakout_retest: true, multi_timeframe: true, volatility_breakout: true, smc: true, p2dro: false },
+    weights: { trend_pullback: 1, breakout_retest: 1, multi_timeframe: 1, volatility_breakout: 1, smc: 1, p2dro: 1 },
     min_consensus: 3,
     min_score: 80,
     strict: true,
@@ -144,7 +149,13 @@ export const useSettings = create<SettingsState>()(
     }),
     {
       name: 'tt-settings',
-      version: 1,
+      // v2 : passage à 6 stratégies → les anciens réglages de stratégies sont remplacés
+      version: 2,
+      migrate: (persisted, version) => {
+        const p = { ...((persisted ?? {}) as Partial<PersistedSettings>) }
+        if (version < 2) delete p.strategies
+        return p as PersistedSettings
+      },
       partialize: (s): PersistedSettings => ({
         theme: s.theme, chart: s.chart, terminalLayout: s.terminalLayout,
         terminalTimeframe: s.terminalTimeframe, notifications: s.notifications,

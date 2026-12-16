@@ -87,7 +87,8 @@ def _stats(trades: list[TradeResult]) -> dict:
 
 def _strategy_breakdown(trades: list[TradeResult]) -> dict:
     """Espérance en R pour chaque stratégie individuellement."""
-    strategies = ["trend_pullback", "breakout_retest", "multi_timeframe", "p2dro"]
+    from app.analysis.strategies.config import STRATEGY_KEYS
+    strategies = list(STRATEGY_KEYS)
     result = {}
     for strat in strategies:
         subset = [t for t in trades if t.strategy_flags.get(strat, False)]

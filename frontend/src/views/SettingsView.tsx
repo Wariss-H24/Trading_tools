@@ -77,10 +77,12 @@ const CHART_ITEMS: { key: keyof ChartPrefs; label: string; hint: string }[] = [
 ]
 
 const STRATEGY_INFO: Record<StrategyKey, { label: string; hint: string }> = {
-  trend_pullback:  { label: 'Trend + Pullback',   hint: 'Entrée sur repli dans une tendance M15 établie (active dès 80/100)' },
-  breakout_retest: { label: 'Breakout + Retest',  hint: 'Cassure d’un niveau puis retest (active dès 85/100)' },
-  multi_timeframe: { label: 'Multi-TF H1/M15/M5', hint: 'Alignement H1 → M15 → déclencheur M5 (active dès 70/100)' },
-  p2dro:           { label: 'P2dro',              hint: 'Pin bar + ligne de tendance + divergence RSI (active dès 75/100)' },
+  trend_pullback:      { label: 'Trend + Pullback',     hint: 'Tendance EMA50/200 + ADX, repli sur EMA20 puis rejet, engulfing ou inside bar (active dès 80/100)' },
+  breakout_retest:     { label: 'Breakout + Retest',    hint: 'Cassure d’un niveau clé H4/H1 puis retest confirmé (active dès 85/100)' },
+  multi_timeframe:     { label: 'Multi-TF H1/M15/M5',   hint: 'Alignement H1 → M15 → déclencheur M5 (MACD, RSI 50) (active dès 70/100)' },
+  volatility_breakout: { label: 'Cassure de volatilité', hint: 'Sortie du canal Donchian 20 avec expansion de l’ATR après compression (active dès 80/100)' },
+  smc:                 { label: 'Smart Money (SMC)',    hint: 'Balayage de liquidité → BOS/CHoCH → retour dans le FVG ou l’order block (active dès 80/100)' },
+  p2dro:               { label: 'P2dro',                hint: 'Pin bar + ligne de tendance + divergence RSI — désactivée par défaut (active dès 75/100)' },
 }
 const WEIGHTS = [0.5, 1, 1.5, 2, 3]
 
@@ -110,13 +112,14 @@ function StrategySection() {
       <Row label="Consensus minimum"
         hint={need < cfg.min_consensus
           ? `Plafonné à ${need}/${nEnabled} car une stratégie est ignorée : toutes les stratégies actives doivent être d’accord`
-          : cfg.min_consensus === 4
-            ? 'Unanimité : les 4 stratégies doivent être d’accord — signaux rares'
-            : '3 stratégies sur 4 doivent indiquer la même direction (recommandé)'}>
+          : cfg.min_consensus >= nEnabled
+            ? `Unanimité : les ${nEnabled} stratégies actives doivent être d’accord — signaux très rares`
+            : `${cfg.min_consensus} stratégies sur ${nEnabled} doivent indiquer la même direction (3 recommandé)`}>
         <div className="seg" role="group" aria-label="Consensus minimum">
-          {[3, 4].map(n => (
+          {Array.from({ length: Math.max(nEnabled, STRATEGY_LIMITS.consensus.min) - STRATEGY_LIMITS.consensus.min + 1 },
+            (_, i) => STRATEGY_LIMITS.consensus.min + i).map(n => (
             <button key={n} aria-pressed={cfg.min_consensus === n} onClick={() => set({ min_consensus: n })}>
-              {n} sur 4
+              {n} sur {nEnabled}
             </button>
           ))}
         </div>

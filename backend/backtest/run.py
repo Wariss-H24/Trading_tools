@@ -12,6 +12,9 @@ Options :
   --cost     Commission Multipliers en % (défaut : 0.02)
   --refresh  Forcer le re-téléchargement des données (ignore le cache)
   --no-null  Désactiver le test nul (plus rapide)
+  --min-score       Score minimum pour entrer (75-95, défaut 80)
+  --min-consensus   Stratégies d'accord minimum (3-6, défaut 3)
+  --disable         Stratégies ignorées, séparées par des virgules (ex : p2dro,smc)
 """
 
 import argparse
@@ -40,10 +43,10 @@ def main():
     parser.add_argument("--min-score", type=int, default=None,
                         help="Score minimum pour entrer (75-95, défaut 80)")
     parser.add_argument("--min-consensus", type=int, default=None,
-                        help="Stratégies d'accord minimum (3-4, défaut 3)")
+                        help="Stratégies d'accord minimum (3-6, défaut 3)")
     parser.add_argument("--disable", default="",
                         help="Stratégies à ignorer, séparées par des virgules "
-                             "(trend_pullback,breakout_retest,multi_timeframe,p2dro)")
+                             "(trend_pullback,breakout_retest,multi_timeframe,volatility_breakout,smc,p2dro)")
     args = parser.parse_args()
 
     cost_pct = args.cost / 100.0

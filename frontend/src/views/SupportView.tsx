@@ -113,7 +113,7 @@ function SectionDashboard({ onGo }: { onGo: () => void }) {
     <Accordion title="Dashboard — Signaux en temps réel" icon={<IconBolt size={18} />} defaultOpen>
       <p className="text-sm mb-4 leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
         C'est la page principale. Elle affiche le signal actuel, le graphique en bougies et tous les indicateurs
-        calculés sur 4 timeframes simultanément. C'est ici que tu décides d'entrer ou non.
+        calculés sur 5 timeframes simultanément. C'est ici que tu décides d'entrer ou non.
       </p>
 
       {/* Ce qu'on observe */}
@@ -124,10 +124,10 @@ function SectionDashboard({ onGo }: { onGo: () => void }) {
         {[
           { label: 'Bannière de décision', desc: 'ACHETEZ / VENDEZ / NE RIEN FAIRE — c\'est le verdict final de l\'algo après les 6 étapes.' },
           { label: 'Confiance %', desc: 'Score de 0 à 100. En dessous de 60 % → l\'algo ne donne pas de signal.' },
-          { label: 'Verrou', desc: 'Le signal est stable 3 à 5 min. Il ne change pas à chaque tick pour éviter le bruit du marché.' },
+          { label: 'Verrou', desc: 'Un signal confirmé reste stable 10 à 15 min (une bougie M15). Il ne change pas à chaque tick pour éviter le bruit du marché.' },
           { label: 'Graphique bougies', desc: 'EMA 20/50, Bollinger Bands, zones FVG violettes, niveaux S/R. Changer le TF avec le sélecteur.' },
           { label: 'Plan de position', desc: 'TP, SL, Risk/Reward, mise recommandée, durée max, nombre de répétitions.' },
-          { label: 'Tableau MTF', desc: '4 timeframes (1h / 15min / 5min / 1min) avec direction, RSI, MACD, ATR.' },
+          { label: 'Tableau MTF', desc: '5 timeframes (1h / 30min / 15min / 5min / 1min) avec direction, RSI, MACD, ATR.' },
         ].map(({ label, desc }) => (
           <div key={label} className="p-3 rounded-xl" style={{ background: 'var(--bg-stat)', border: '1px solid var(--border-base)' }}>
             <p className="text-xs font-bold mb-1" style={{ color: '#4edea3' }}>{label}</p>
@@ -150,7 +150,7 @@ function SectionDashboard({ onGo }: { onGo: () => void }) {
             <Rule ok>Bannière verte <strong>ACHETEZ</strong> affichée</Rule>
             <Rule ok>Confiance ≥ 70 % (idéalement ≥ 80 %)</Rule>
             <Rule ok><span className="inline-flex items-center gap-1">Verrou actif <IconLock size={12} /> — signal stable, pas en train de changer</span></Rule>
-            <Rule ok>Au moins 3/4 timeframes en direction haussière dans le tableau MTF</Rule>
+            <Rule ok>Au moins 3 timeframes en direction haussière dans le tableau MTF</Rule>
             <Rule ok>RSI entre 45 et 70 sur M15 (pas en surachat)</Rule>
             <Rule ok><span className="inline-flex items-center gap-1">Prix proche d'un FVG haussier ou d'un support → "Entrée optimale <IconOptimalEntry size={12} />"</span></Rule>
           </ul>
@@ -164,7 +164,7 @@ function SectionDashboard({ onGo }: { onGo: () => void }) {
             <Rule ok>Bannière rouge <strong>VENDEZ</strong> affichée</Rule>
             <Rule ok>Confiance ≥ 70 %</Rule>
             <Rule ok><span className="inline-flex items-center gap-1">Verrou actif <IconLock size={12} /></span></Rule>
-            <Rule ok>Au moins 3/4 timeframes en direction baissière</Rule>
+            <Rule ok>Au moins 3 timeframes en direction baissière</Rule>
             <Rule ok>RSI entre 30 et 55 sur M15 (pas en survente)</Rule>
             <Rule ok><span className="inline-flex items-center gap-1">Prix proche d'un FVG baissier ou d'une résistance <IconOptimalEntry size={12} /></span></Rule>
           </ul>
@@ -180,7 +180,7 @@ function SectionDashboard({ onGo }: { onGo: () => void }) {
         <Rule><span className="inline-flex items-center gap-1"><IconWarning size={12} /> Alerte "Signal invalidé" en haut de page</span></Rule>
         <Rule>Confiance &lt; 60 %</Rule>
         <Rule>Volatilité "extreme" dans le contexte marché</Rule>
-        <Rule>Moins de 2/4 TF alignés dans le tableau MTF</Rule>
+        <Rule>Moins de 2 TF alignés dans le tableau MTF</Rule>
         <Rule>Actif Boom → ne jamais vendre · Actif Crash → ne jamais acheter</Rule>
       </ul>
 
@@ -222,7 +222,7 @@ function SectionAnalysis({ onGo }: { onGo: () => void }) {
         {[
           { label: 'Contexte marché', desc: 'Phase (trending_up / ranging / breakout), structure HH/HL, volatilité ATR.' },
           { label: 'Confirmation 3 bougies', desc: '3 bougies M15 consécutives doivent valider EMA, RSI, MACD. Score affiché en cercle.' },
-          { label: 'Score des 3 stratégies', desc: 'Trend+Pullback, Breakout+Retest, Multi-TF. Chaque score /100 avec détail des conditions.' },
+          { label: 'Score des stratégies', desc: 'Trend+Pullback, Breakout+Retest, Multi-TF, Cassure de volatilité, SMC (P2dro en option). Chaque score /100 avec détail des conditions.' },
           { label: 'Zones FVG', desc: 'Fair Value Gaps détectés sur 60 bougies M15. Force (fort/moyen/faible), distance au prix.' },
           { label: 'Ordres en attente', desc: 'Si le signal est < 70 %, l\'algo calcule un prix cible où entrer avec plus de confiance.' },
           { label: 'Indicateurs détaillés', desc: 'EMA 20/50/100/200, RSI, MACD, ATR, Bollinger sur chaque timeframe.' },
@@ -368,7 +368,7 @@ function SectionFlow() {
   return (
     <Accordion title="Comment l'algo prend ses décisions — Les 6 étapes" icon={<IconInfo size={18} />}>
       <p className="text-sm mb-4 leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-        À chaque clôture de bougie M5, l'algo recalcule tout depuis zéro en 6 étapes séquentielles.
+        Tant qu'aucun signal n'est verrouillé, l'algo recalcule tout (au plus une fois par seconde, et à chaque clôture de bougie) en 6 étapes séquentielles.
         Un signal n'est émis que si toutes les étapes sont validées.
       </p>
       <div className="space-y-0">
@@ -376,12 +376,13 @@ function SectionFlow() {
           Détermine la phase : <Badge color="green">trending_up</Badge> <Badge color="red">trending_down</Badge> <Badge color="amber">ranging</Badge> <Badge color="blue">breakout</Badge>.
           Détecte la structure HH/HL (haussier) ou LH/LL (baissier). Mesure la volatilité via ATR.
         </Step>
-        <Step n={2} title="Analyse 4 timeframes">
-          Calcule EMA, RSI, MACD, ATR, Bollinger sur 1h / 15min / 5min / 1min.
-          Pondère les signaux : H1 (poids 4) → M15 (3) → M5 (2) → M1 (1).
+        <Step n={2} title="Analyse 5 timeframes">
+          Calcule EMA, RSI, MACD, ATR, Bollinger, ADX sur 1h / 30min / 15min / 5min / 1min.
+          Pondère les signaux : H1 (poids 4) → M30 et M15 (3) → M5 (2) → M1 (1).
         </Step>
-        <Step n={3} title="3 stratégies (score /100)">
-          Trend+Pullback (seuil 80), Breakout+Retest (seuil 85), Multi-TF (seuil 70).
+        <Step n={3} title="Consensus des stratégies (score /100)">
+          Trend+Pullback (seuil 80), Breakout+Retest (85), Multi-TF (70), Cassure de volatilité (80), SMC (80) — P2dro (75) désactivée par défaut.
+          En mode strict, il faut au moins 3 stratégies d'accord et un score ≥ 80 (réglable dans Paramètres).
           Filtres anti-faux signaux : mouvement épuisé, range trop étroit, contradiction entre stratégies.
         </Step>
         <Step n={4} title="Confirmation structurelle">
@@ -393,7 +394,7 @@ function SectionFlow() {
           Prix dans la zone → message "Entrée optimale" avec icône <IconOptimalEntry size={12} />.
         </Step>
         <Step n={6} title="Signal verrouillé">
-          BUY ou SELL si confiance ≥ 60 %. Verrou 5 min (≥ 80 %) ou 3 min.
+          BUY ou SELL si confiance ≥ 60 %. Verrou 15 min (≥ 80 %) ou 10 min.
           Surveillance tick par tick : invalidation immédiate si SL cassé, EMA croisée, RSI extrême.
         </Step>
       </div>

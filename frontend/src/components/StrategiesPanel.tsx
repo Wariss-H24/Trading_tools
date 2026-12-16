@@ -1,5 +1,5 @@
 /**
- * Panneau des 4 stratégies de trading.
+ * Panneau des stratégies de trading (6, dont P2dro désactivée par défaut).
  * Affiche le score, les conditions remplies/ratées et le verdict de chaque stratégie.
  */
 import { useState } from 'react'
@@ -22,6 +22,8 @@ interface StrategiesData {
     trend_pullback: StrategyData
     breakout_retest: StrategyData
     multi_timeframe: StrategyData
+    volatility_breakout?: StrategyData
+    smc?: StrategyData
     p2dro?: StrategyData   // optionnel — disponible quand M30/H1 ont assez de bougies
   }
   consensus: {
@@ -217,7 +219,7 @@ export function StrategiesPanel() {
   }
 
   const { consensus, filters, verdict, enter_now, config } = strats
-  const nEnabled = config ? Object.values(config.enabled).filter(Boolean).length : 4
+  const nEnabled = config ? Object.values(config.enabled).filter(Boolean).length : 5
   const need = config ? Math.min(config.min_consensus, nEnabled) : 3
   // stratList construit inline dans le JSX ci-dessous
 
@@ -228,7 +230,7 @@ export function StrategiesPanel() {
         <div>
           <h3 className="text-white font-semibold text-sm">Stratégies de trading</h3>
           <p className="text-zinc-500 text-xs mt-0.5">
-            Trend+Pullback · Breakout+Retest · Multi-TF · P2dro
+            Trend+Pullback · Breakout+Retest · Multi-TF · Volatilité · SMC · P2dro
           </p>
         </div>
         <div className="text-right">
@@ -301,6 +303,8 @@ export function StrategiesPanel() {
           { key: 'trend_pullback',  data: strats.strategies.trend_pullback  },
           { key: 'breakout_retest', data: strats.strategies.breakout_retest },
           { key: 'multi_timeframe', data: strats.strategies.multi_timeframe },
+          { key: 'volatility_breakout', data: strats.strategies.volatility_breakout },
+          { key: 'smc',             data: strats.strategies.smc             },
           { key: 'p2dro',           data: strats.strategies.p2dro           },
         ] as { key: string; data: StrategyData | undefined }[])
           .filter(({ data }) => data !== undefined)
@@ -318,7 +322,7 @@ export function StrategiesPanel() {
 
       <p className="text-zinc-500 text-xs mt-4 pt-3 border-t border-white/10">
         Score 90-100 = Très fort · 80-89 = Fort · 70-79 = Moyen · &lt;70 = Ne pas entrer<br/>
-        P2dro : Pin Bar H1/M30 + Divergence RSI + Ligne de tendance + Confirmation
+        Une stratégie « Ignorée » est calculée pour information mais ne compte pas dans le consensus.
       </p>
     </div>
   )

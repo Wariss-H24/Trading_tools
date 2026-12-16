@@ -1,34 +1,46 @@
 """
-Stratégie 2 : Breakout + Retest
-═════════════════════════════════
-Le marché sort d'une consolidation, casse un niveau clé,
-puis revient le retester avant de continuer.
+Stratégie 2 : Breakout + Retest (v2) — niveaux H1/H4, entrée M15
+═════════════════════════════════════════════════════════════════
+Fusion de Breakout + Retest d'origine et de « Break & Retest sur niveau clé » :
+  1. Niveaux clés = swings H4 (reconstruits depuis le H1) et H1
+  2. Cassure franche : une bougie M15 clôture au-delà du niveau (≥ 0,2 ATR)
+     dans les 12 dernières bougies M15 (3 h)
+  3. Retest : la bougie actuelle revient toucher le niveau (± 0,3 ATR)
+     et clôture du bon côté
+  4. Déclencheur : Pin Bar ou Engulfing sur le retest
 
 Score max : 100 pts
-  Cassure validée  : 40 pts
-  Retest réussi    : 30 pts
-  Bougie après RT  : 20 pts
-  ATR filtre       : 10 pts
-
+  Cassure d'un niveau H1 : 35 pts (niveau H4 : 40 pts)
+  Retest du niveau       : 30 pts
+  Déclencheur            : 20 pts
+  Mouvement non épuisé   : 10 pts (bougie de cassure ≤ 2 ATR)
 Seuil d'entrée : ≥ 85 pts
 """
 
 from typing import Optional
+
 from app.analysis.strategies.base import StrategySignal, score_label
+from app.analysis.strategies._utils import (
+    swing_points, rejection, engulfing, resample, inactive,
+)
+
+NAME = "Breakout + Retest"
+MIN_SCORE = 85
+BREAK_LOOKBACK = 12      # bougies M15
 
 
-def _find_consolidation(
-    highs: list[float], lows: list[float], window: int = 20
-) -> tuple[Optional[float], Optional[float]]:
-    """
-    Trouve la zone de consolidation (range) sur les N dernières bougies.
-    Retourne (résistance, support) ou (None, None).
-    """
-    if len(highs) < window:
-        return None, None
-    h = highs[-window:]
-    l = lows[-window:]
-    return round(max(h), 4), round(min(l), 4)
+def _key_levels(opens_h1, highs_h1, lows_h1, closes_h1) -> list[tuple[float, str]]:
+    """Swings H4 et H1 récents → [(niveau, 'H4'|'H1')]. H4 en premier (prioritaire)."""
+    levels: list[tuple[float, str]] = []
+    if len(closes_h1) >= 40:
+        o4, h4, l4, c4 = resample(opens_h1, highs_h1, lows_h1, closes_h1, 4)
+        sh, sl = swing_points(h4, l4, 2, 2)
+        levels += [(h4[i], "H4") for i in sh[-6:]] + [(l4[i], "H4") for i in sl[-6:]]
+    if len(closes_h1) >= 10:
+        sh, sl = swing_points(highs_h1[-120:], lows_h1[-120:], 2, 2)
+        hh, ll = highs_h1[-120:], lows_h1[-120:]
+        levels += [(hh[i], "H1") for i in sh[-8:]] + [(ll[i], "H1") for i in sl[-8:]]
+    return levels
 
 
 def run(
@@ -37,160 +49,88 @@ def run(
     highs: list[float],
     lows: list[float],
     atr: Optional[float],
-    atr_mean: Optional[float],   # ATR moyen sur 20 périodes
+    atr_mean: Optional[float] = None,
+    opens_h1: Optional[list[float]] = None,
+    highs_h1: Optional[list[float]] = None,
+    lows_h1: Optional[list[float]] = None,
+    closes_h1: Optional[list[float]] = None,
 ) -> StrategySignal:
-    """
-    Évalue la stratégie Breakout + Retest.
-    atr_mean : valeur moyenne de l'ATR pour comparer la taille de la cassure.
-    """
-    MIN_SCORE = 85
-    met: list[str] = []
+    if len(closes) < BREAK_LOOKBACK + 3 or not atr:
+        return inactive(NAME, "Données M15 insuffisantes")
+    if not closes_h1 or len(closes_h1) < 10:
+        return inactive(NAME, "Données H1 insuffisantes pour les niveaux clés")
+
+    levels = _key_levels(opens_h1, highs_h1, lows_h1, closes_h1)
+    if not levels:
+        return inactive(NAME, "Aucun niveau clé H1/H4 détecté")
+
+    n = len(closes)
+    min_break = 0.2 * atr
+    best = None   # (score_cassure, direction, niveau, tf, index cassure)
+
+    # Cassure la plus récente d'un niveau clé, hors bougie actuelle (qui doit être le retest)
+    for i in range(n - 2, n - 2 - BREAK_LOOKBACK, -1):
+        for lvl, tf in levels:
+            up = closes[i] > lvl + min_break and closes[i - 1] <= lvl
+            down = closes[i] < lvl - min_break and closes[i - 1] >= lvl
+            if up or down:
+                pts = 40 if tf == "H4" else 35
+                if best is None or pts > best[0]:
+                    best = (pts, "BUY" if up else "SELL", lvl, tf, i)
+        if best:
+            break
+
+    if best is None:
+        return inactive(NAME, "Aucune cassure franche d'un niveau H1/H4 sur les 3 dernières heures",
+                        failed=["Pas de cassure de niveau clé [0]"])
+
+    pts, direction, level, tf, bi = best
+    met = [f"Cassure {'haussière' if direction == 'BUY' else 'baissière'} du niveau {tf} {level:.4f} [+{pts}]"]
     failed: list[str] = []
+    score = pts
 
-    if len(closes) < 5:
-        return StrategySignal(
-            name="Breakout + Retest",
-            direction="NEUTRAL", score=0,
-            confidence_label="Insuffisant",
-            entry_reason="Données insuffisantes",
-            conditions_met=[], conditions_failed=[], active=False,
-        )
+    # Invalidation : une clôture est revenue franchement de l'autre côté depuis la cassure
+    after = closes[bi + 1:]
+    if direction == "BUY" and any(c < level - min_break for c in after):
+        return inactive(NAME, "Cassure échouée — le prix est repassé sous le niveau", met)
+    if direction == "SELL" and any(c > level + min_break for c in after):
+        return inactive(NAME, "Cassure échouée — le prix est repassé au-dessus du niveau", met)
 
-    price = closes[-1]
-    prev_close = closes[-2]
-
-    # Zone de consolidation sur les 20 bougies AVANT la dernière
-    resistance, support = _find_consolidation(highs[:-1], lows[:-1], 20)
-    if resistance is None or support is None:
-        return StrategySignal(
-            name="Breakout + Retest",
-            direction="NEUTRAL", score=0,
-            confidence_label="Insuffisant",
-            entry_reason="Zone de consolidation non détectée",
-            conditions_met=[], conditions_failed=[], active=False,
-        )
-
-    range_size = resistance - support
-    atr_ref = atr or (range_size * 0.1)
-    atr_mean_ref = atr_mean or atr_ref
-    min_breakout = 0.2 * atr_ref   # cassure valide = au moins 0.2 ATR au-delà du niveau
-
-    # ──────────────────────────────────────────────
-    # 1. CASSURE VALIDÉE — 40 pts
-    # ──────────────────────────────────────────────
-    breakout_score = 0
-    direction = "NEUTRAL"
-    broken_level = 0.0
-
-    if prev_close > resistance + min_breakout:
-        breakout_score = 40
-        direction = "BUY"
-        broken_level = resistance
-        met.append(f"Cassure haussière de la résistance {resistance:.2f} [+40]")
-    elif prev_close < support - min_breakout:
-        breakout_score = 40
-        direction = "SELL"
-        broken_level = support
-        met.append(f"Cassure baissière du support {support:.2f} [+40]")
-    else:
-        failed.append(
-            f"Pas de cassure — prix entre {support:.2f} et {resistance:.2f} "
-            f"(min requis : {min_breakout:.4f}) [0]"
-        )
-        return StrategySignal(
-            name="Breakout + Retest",
-            direction="NEUTRAL", score=0,
-            confidence_label="Insuffisant",
-            entry_reason="Pas de cassure détectée — attendre sortie du range",
-            conditions_met=met, conditions_failed=failed, active=False,
-        )
-
-    # ──────────────────────────────────────────────
-    # 2. RETEST DU NIVEAU CASSÉ — 30 pts
-    # ──────────────────────────────────────────────
-    retest_score = 0
-    retest_tolerance = atr_ref * 0.6
-
+    # Retest sur la bougie actuelle
+    o, h, l, c = opens[-1], highs[-1], lows[-1], closes[-1]
+    tol = 0.3 * atr
     if direction == "BUY":
-        # Le prix est revenu tester l'ancienne résistance (maintenant support)
-        if abs(price - broken_level) <= retest_tolerance and price >= broken_level - retest_tolerance:
-            retest_score = 30
-            met.append(f"Retest du niveau {broken_level:.2f} réussi [+30]")
-        else:
-            failed.append(f"Retest pas encore confirmé (prix {price:.2f}, niveau {broken_level:.2f}) [0]")
+        retest = l <= level + tol and c > level
     else:
-        # Retest de l'ancien support (maintenant résistance)
-        if abs(price - broken_level) <= retest_tolerance and price <= broken_level + retest_tolerance:
-            retest_score = 30
-            met.append(f"Retest du niveau {broken_level:.2f} réussi [+30]")
-        else:
-            failed.append(f"Retest pas encore confirmé (prix {price:.2f}, niveau {broken_level:.2f}) [0]")
-
-    # ──────────────────────────────────────────────
-    # 3. BOUGIE DE CONFIRMATION POST-RETEST — 20 pts
-    # ──────────────────────────────────────────────
-    candle_score = 0
-    if len(closes) >= 2 and retest_score > 0:
-        o, c, h, l = opens[-1], closes[-1], highs[-1], lows[-1]
-        body = abs(c - o)
-        total_range = h - l if h != l else 0.0001
-
-        if direction == "BUY" and c > o and body / total_range > 0.5:
-            candle_score = 20
-            met.append("Bougie haussière post-retest confirmée [+20]")
-        elif direction == "SELL" and c < o and body / total_range > 0.5:
-            candle_score = 20
-            met.append("Bougie baissière post-retest confirmée [+20]")
-        else:
-            failed.append("Bougie de confirmation post-retest absente [0]")
-    elif retest_score == 0:
-        failed.append("Bougie ignorée (retest pas encore confirmé) [0]")
+        retest = h >= level - tol and c < level
+    if retest:
+        score += 30
+        met.append(f"Retest du niveau {level:.4f} et clôture du bon côté [+30]")
     else:
-        failed.append("Données OHLC insuffisantes [0]")
+        failed.append(f"Retest pas encore fait (niveau {level:.4f}) [0]")
 
-    # ──────────────────────────────────────────────
-    # 4. FILTRE ATR — 10 pts
-    # Vérifie que la cassure n'est pas sur un mouvement épuisé
-    # ──────────────────────────────────────────────
-    atr_score = 0
-    if atr and atr_mean_ref:
-        last_candle_size = abs(closes[-2] - opens[-2]) if len(opens) >= 2 else 0
-        if last_candle_size <= 2 * atr_mean_ref:
-            atr_score = 10
-            met.append(f"ATR normal — mouvement non épuisé [+10]")
-        else:
-            failed.append(
-                f"Dernière bougie ({last_candle_size:.4f}) > 2×ATR "
-                f"({2*atr_mean_ref:.4f}) — mouvement peut-être épuisé [0]"
-            )
+    # Déclencheur sur le retest
+    if retest and (rejection(o, h, l, c, direction) or engulfing(opens, closes, direction)):
+        score += 20
+        met.append("Pin Bar / Engulfing sur le retest [+20]")
+    elif retest:
+        failed.append("Pas de figure de rejet sur le retest [0]")
+
+    # Mouvement non épuisé
+    ref = atr_mean or atr
+    if abs(closes[bi] - opens[bi]) <= 2 * ref:
+        score += 10
+        met.append("Bougie de cassure normale (≤ 2 ATR) [+10]")
     else:
-        atr_score = 5  # partiel si ATR indisponible
-        met.append("ATR non disponible — filtre partiel [+5]")
+        failed.append("Bougie de cassure > 2 ATR — mouvement peut-être épuisé [0]")
 
-    # ──────────────────────────────────────────────
-    # SCORE FINAL
-    # ──────────────────────────────────────────────
-    total = breakout_score + retest_score + candle_score + atr_score
-    active = total >= MIN_SCORE
-
-    if active:
-        reason = (
-            f"Cassure {direction} de {broken_level:.2f} avec retest confirmé. "
-            f"Score {total}/100."
-        )
-    else:
-        reason = (
-            f"Score {total}/100 < {MIN_SCORE}. "
-            f"{'Retest non encore confirmé — surveiller le niveau ' + str(broken_level) if retest_score == 0 else 'Attendre bougie de confirmation.'}"
-        )
-
+    active = score >= MIN_SCORE
+    reason = (
+        f"Cassure {direction} du niveau {tf} {level:.4f} puis retest validé. Score {score}/100."
+        if active else f"Score {score}/100 < {MIN_SCORE}. Surveiller le retest du niveau {level:.4f}."
+    )
     return StrategySignal(
-        name="Breakout + Retest",
-        direction=direction if active else "NEUTRAL",
-        score=total,
-        confidence_label=score_label(total),
-        entry_reason=reason,
-        conditions_met=met,
-        conditions_failed=failed,
-        active=active,
+        name=NAME, direction=direction if active else "NEUTRAL", score=score,
+        confidence_label=score_label(score), entry_reason=reason,
+        conditions_met=met, conditions_failed=failed, active=active,
     )

@@ -5,7 +5,7 @@
 ## Vue d'ensemble
 
 L'application est un **copilote de trading** connecté à Deriv en temps réel.
-Elle reçoit les prix, les analyse sur 4 timeframes, et dit au trader : **ACHETEZ / VENDEZ / NE RIEN FAIRE** — avec une explication claire et un plan de position (TP, SL, mise).
+Elle reçoit les prix, les analyse sur 5 timeframes, fait voter 6 stratégies, et dit au trader : **ACHETEZ / VENDEZ / NE RIEN FAIRE** — avec une explication claire et un plan de position (TP, SL, mise).
 
 Elle est composée de deux parties qui communiquent via WebSocket :
 
@@ -36,7 +36,8 @@ Quand tu lances `python run.py`, FastAPI démarre et exécute `startup_event()` 
 
 ### Connexion à Deriv (`deriv_client.py`)
 
-Le client se connecte à `wss://ws.binaryws.com/websockets/v3` via WebSocket.
+Le client se connecte à `wss://api.derivws.com/trading/v1/options/ws/public` (app_id 1089) via WebSocket.
+L'ancienne adresse `wss://ws.binaryws.com/websockets/v3` ne répond plus (erreur HTTP 520).
 
 Comme l'`app_id=1089` (démo publique) ne supporte pas les souscriptions en temps réel, le client **simule** un flux temps réel en faisant du **polling** : il demande les 2 derniers ticks toutes les 0.5 secondes.
 
@@ -44,11 +45,12 @@ Au démarrage, il récupère aussi :
 - 30 ticks historiques (pour démarrer l'analyse immédiatement)
 - 200 bougies OHLC pour chacun des 5 timeframes : 1min, 5min, 15min, 30min, 1h
 
-Les messages reçus de Deriv sont de 4 types :
+Les messages reçus de Deriv sont surtout de 2 types :
 - `history` → ticks récents (polling)
 - `candles` → historique OHLC initial
-- `ohlc` → mise à jour bougie en cours (temps réel)
-- `tick` → tick temps réel (si souscription active)
+
+Les bougies en cours sont ensuite construites localement à partir des ticks
+(`candle_store.update_from_tick`).
 
 ---
 
@@ -57,7 +59,7 @@ Les messages reçus de Deriv sont de 4 types :
 **`tick_store.py`** — Buffer circulaire des 500 derniers ticks.
 Chaque tick contient : `symbol`, `price`, `timestamp`, `pip_size`.
 
-**`candle_store.py`** — Buffer de 250 bougies OHLC par timeframe.
+**`candle_store.py`** — Buffer de bougies OHLC par timeframe (1min, 5min, 15min, 30min, 1h).
 Chaque bougie contient : `timestamp`, `open`, `high`, `low`, `close`, `granularity`.
 Si une bougie avec le même timestamp arrive, elle est **mise à jour** (bougie en cours).
 
@@ -68,11 +70,12 @@ Si une bougie avec le même timestamp arrive, elle est **mise à jour** (bougie 
 À chaque tick reçu, `on_tick_received()` est appelé :
 
 1. Vérifie que le tick appartient bien à l'actif courant (ignore les ticks d'un ancien actif après un changement)
-2. Dédoublonne (ignore si même timestamp ET même prix que le dernier tick)
-3. Ajoute le tick dans `tick_store`
-4. Appelle `analyze()` — le moteur de décision
-5. Broadcast le résultat à tous les clients WebSocket connectés (frontend)
-6. Broadcast aussi la mise à jour de la bougie en cours pour chaque timeframe
+2. Ignore tout tick qui n'est pas strictement plus récent que le dernier
+3. Ajoute le tick dans `tick_store` et met à jour les bougies en cours
+4. Met à jour les trades ouverts du journal (TP / SL atteints ?)
+5. Lance `analyze()` **seulement** si une bougie vient de se fermer ou si 1 seconde s'est écoulée
+   depuis la dernière analyse (l'analyse coûte ~15-20 ms de CPU)
+6. Envoie **un seul message** `tick` aux navigateurs : prix + bougies en cours + analyse si recalculée
 
 ---
 
@@ -119,45 +122,36 @@ Pour chaque timeframe (1min, 5min, 15min, 30min, 1h), le moteur calcule :
 
 Chaque timeframe vote : **+1 (haussier)** / **-1 (baissier)** / **0 (neutre)**.
 
-Le vote est pondéré : 1h (poids 4) > 15min (3) > 5min (2) > 1min (1).
+Le vote est pondéré : 1h (poids 4) > 30min et 15min (3) > 5min (2) > 1min (1).
+BUY ou SELL si au moins 3 timeframes sont alignés (signal faible si 2).
 
 **Filtre ADX** : si ADX < 20 (marché en range), le poids des signaux EMA/MACD est réduit car ils sont peu fiables en range.
 
 ---
 
-#### ÉTAPE 3 — 4 Stratégies (`analysis/strategies/`)
+#### ÉTAPE 3 — Consensus des stratégies (`analysis/strategies/`)
 
-Le scorer (`scorer.py`) lance 4 stratégies en parallèle :
+Le scorer (`scorer.py`) lance 6 stratégies, chacune notée sur 100 :
 
-**Stratégie 1 — Trend + Pullback** (seuil ≥ 80/100)
-- Tendance EMA50/200 confirmée
-- Pullback sur EMA20/50 (tolérance 0.5×ATR)
-- Bougie de confirmation (engulfing, pin bar)
-- RSI en zone favorable
+| Stratégie | Seuil | En bref |
+|-----------|-------|---------|
+| Trend + Pullback | 80 | Tendance EMA50/200 + ADX, repli sur l'EMA20, bougie de rejet / engulfing / inside bar |
+| Breakout + Retest | 85 | Cassure d'un niveau clé H4 ou H1, retest du niveau, bougie de rejet |
+| Multi-TF H1/M15/M5 | 70 | Tendance H1, zone M15, déclencheur M5 (MACD, engulfing, RSI qui passe 50) |
+| Cassure de volatilité | 80 | Sortie du canal Donchian 20 après compression, ATR en expansion |
+| Smart Money (SMC) | 80 | Balayage de liquidité → BOS/CHoCH → retour dans le FVG ou l'order block |
+| P2dro | 75 | Pin bar + ligne de tendance + divergence RSI — **désactivée par défaut** |
 
-**Stratégie 2 — Breakout + Retest** (seuil ≥ 85/100)
-- Cassure validée > 0.2×ATR
-- Retest du niveau cassé ±0.6×ATR
-- Bougie de confirmation post-retest
-- Filtre ATR (mouvement non épuisé < 2×ATR)
-
-**Stratégie 3 — Multi-TF H1/M15/M5** (seuil ≥ 70/100)
-- Tendance H1 (EMA50 vs EMA200)
-- Confirmation M15 (pullback S/R + RSI)
-- Déclencheur M5 (MACD croise + engulfing)
-
-**Stratégie 4 — P2dro** (seuil ≥ 75/100) — méthode prioritaire
-- Pin Bar sur niveau clé
-- Divergence RSI
-- Ligne de tendance H1/M30
-
-**Règle de consensus** : minimum 3/4 stratégies doivent être d'accord.
-P2dro compte double dans le consensus (méthode prioritaire).
+**Règle de consensus** (réglable dans Paramètres → Stratégies) :
+- au moins **3 stratégies activées d'accord** (consensus minimum, 3 à 6) et majorité pondérée ;
+- score = moyenne pondérée, +5 si 3 d'accord, +8 si 4 ou plus ;
+- entrée seulement si le **score ≥ 80** (score minimum, 75 à 95) ;
+- **mode strict** (par défaut) : sans ce consensus, le vote des timeframes ne suffit pas.
 
 **Filtres anti-faux signaux** :
 - Range trop étroit (< 1.5×ATR) → signal bloqué
 - Bougie M15 > 2×ATR → mouvement épuisé → bloqué
-- Stratégies 1 et 3 en contradiction → pénalité -10pts
+- Trend+Pullback et Multi-TF en contradiction → pénalité -10pts
 
 ---
 
@@ -206,7 +200,7 @@ Si le signal est actionnable (BUY/SELL + confirmation + confiance ≥ 60%) :
 ### Gestion du risque (`indicators.py → recommended_stake`)
 
 La mise recommandée dépend de :
-- L'alignement MTF (4/4 → 3%, 3/4 → 2%, 2/4 → 1%, < 2 → 0$)
+- L'alignement MTF (4 ou 5 TF → 3%, 3 → 2%, 2 → 1%, < 2 → 0$)
 - La confiance (60%→100% = 50%→100% du plafond)
 - Le régime de volatilité (instable → 0$)
 
@@ -230,13 +224,22 @@ Quand l'utilisateur change d'actif :
 
 ### API REST et WebSocket (`routers/market.py`, `routers/account.py`)
 
-Le backend expose :
+Le backend expose (liste complète dans le README) :
 - `WS /market/ws` — WebSocket principal (ticks + analyse + bougies)
 - `GET /analysis` — dernière analyse complète
 - `POST /settings/symbol` — changer l'actif
 - `POST /settings/amount` — définir le capital
-- `GET /account/info` — solde et infos compte Deriv
-- `GET /account/positions` — positions ouvertes
+- `GET/POST /settings/strategies` — réglages du consensus des stratégies
+- `GET /market/prices` et `GET /market/scan` — prix et scanner de tous les actifs
+- `GET /journal/stats|trades|funnel` — journal de forward test
+- `GET /account/info|positions|transactions` — compte Deriv (token requis)
+
+### Journal de forward test (`journal.py`)
+
+Chaque signal actionnable est enregistré (SQLite `data/journal.db`) et suivi jusqu'au TP, au SL
+ou à 60 minutes, avec un **trade contrôle inverse** ouvert au même moment. C'est ce qui permet
+de savoir si le moteur bat le hasard. Le **backtest** (`backend/backtest/`) fait la même mesure
+sur l'historique.
 
 ---
 
@@ -245,15 +248,21 @@ Le backend expose :
 ### Architecture
 
 ```
-App.tsx
-├── useWebSocket()     — connexion WS, réception messages
-├── useNotifications() — notifications navigateur
-├── marketStore.ts     — état global (Zustand)
+App.tsx (barre latérale + routage par #hash, vues chargées à la demande)
+├── useWebSocket()      — connexion WS, réception messages
+├── useStrategySync()   — envoie les réglages de stratégies au backend
+├── useNotifications() / usePriceAlerts() — notifications, sons, alertes de prix
+├── stores : marketStore, settingsStore, alertsStore, positionTracker
 └── Vues :
-    ├── HomeView       — page d'accueil marketing
-    ├── DashboardView  — tableau de bord principal
-    ├── AnalysisView   — analyse détaillée MTF
-    └── PositionsView  — suivi des positions
+    ├── HomeView       — page d'accueil
+    ├── DashboardView  — décision, graphique, tableau MTF, calculateur de risque, alertes
+    ├── TerminalView   — graphiques des 5 timeframes (Focus / Grille)
+    ├── ScannerView    — tous les actifs (tendance, RSI, volatilité, score)
+    ├── AnalysisView   — analyse détaillée (stratégies, FVG, confirmation…)
+    ├── PositionsView  — plan de position + suivi manuel des positions
+    ├── HistoryView    — journal : stats, signal vs contrôle, graphiques
+    ├── SettingsView   — Paramètres (apparence, risque, stratégies, notifications…)
+    └── SupportView    — Guide d'utilisation
 ```
 
 ---
@@ -265,6 +274,9 @@ Zustand gère tout l'état de l'application :
 - `ticks[]` — 300 derniers ticks
 - `analysis` — dernière analyse complète du backend
 - `candles` — bougies OHLC par timeframe (1min/5min/15min/30min/1h)
+
+**`store/settingsStore.ts`** — réglages persistés (`tt-settings`) : thème, graphiques, notifications,
+son, risque et **stratégies** (activées, poids, consensus, score minimum, mode strict).
 - `isReady` — true quand bougies + premier tick reçus (contrôle l'AppLoader)
 - `currentSymbol` et `baseAmount` — persistés dans localStorage
 
@@ -275,10 +287,9 @@ Zustand gère tout l'état de l'application :
 Se connecte à `ws://localhost:8000/market/ws` (ou l'URL de prod).
 Reconnexion automatique toutes les 3 secondes si déconnecté.
 
-Gère 4 types de messages :
-- `tick` → `store.setTick()` — met à jour le prix + l'analyse
+Gère 3 types de messages :
+- `tick` → prix + bougies en cours + analyse (si recalculée)
 - `candles_snapshot` → `store.setCandlesSnapshot()` — charge toutes les bougies
-- `candle_update` → `store.updateCandle()` — met à jour la bougie en cours
 - `symbol_changed` → `store.setCurrentSymbol()` — réinitialise l'état
 
 ---
@@ -290,24 +301,24 @@ Gère 4 types de messages :
 **`DecisionBanner`** — la bannière principale : ACHETEZ / VENDEZ / NE RIEN FAIRE.
 Affiche aussi le FVG optimal si disponible.
 
-**`CandleChart`** — graphique Lightweight Charts (TradingView).
-Overlays : EMA20, EMA50, Bollinger Bands, FVG zones, Support/Résistance, signaux.
-Sélecteur de timeframe : 1min / 5min / 15min / 1h.
+**`TradingChart`** (via `ChartPanel`) — graphique Lightweight Charts (TradingView).
+Overlays : EMA20, EMA50, Bollinger Bands, FVG zones, Support/Résistance, niveaux de trade, RSI.
+Sélecteur de timeframe : 1min / 5min / 15min / 30min / 1h.
 
 **`SignalCard`** — signal + verrou 🔒 + compte à rebours + mise recommandée.
 
-**`PriceCard`** — prix temps réel à 4 décimales + variation + tendance.
+**`MarketHero`** — prix temps réel + variation + tendance.
 
 **`AssetSelector`** — grille de sélection des actifs par famille.
 Au clic → appel `POST /settings/symbol` + `store.setCurrentSymbol()`.
 
 **`CapitalSettings`** — saisie du capital + aperçu des mises 1%/2%/3%.
 
-**`MTFPanel`** — tableau des 4 timeframes avec EMA/RSI/MACD/ATR.
+**`MTFPanel` / `MtfTable`** — tableau des 5 timeframes avec direction, RSI, MACD, ATR.
 
 **`FVGPanel`** — zones FVG avec force, distance, alertes de proximité.
 
-**`StrategiesPanel`** — score des 4 stratégies (dépliable).
+**`StrategiesPanel`** — score des 6 stratégies, consensus x/N, score minimum, poids, « Ignorée » (dépliable).
 
 **`ConfirmationCard`** — 3 bougies M15 + cercle de score + surveillance.
 
@@ -315,16 +326,22 @@ Au clic → appel `POST /settings/symbol` + `store.setCurrentSymbol()`.
 
 **`MarketContextCard`** — phase, structure, swing high/low, volatilité.
 
-**`AccountPanel`** — solde Deriv, positions ouvertes, historique.
+**`RiskCalculator`** — taille de position à partir du capital, du risque % et du stop.
+
+**`PriceAlerts`** — alertes de prix (notification + son + toast).
+
+**`PositionTracker`** — suivi manuel des positions ouvertes (style MT5).
+
+(`AccountPanel` / `AccountWidget` existent mais ne sont pas affichés actuellement.)
 
 ---
 
 ### Flux complet d'un tick (de bout en bout)
 
 ```
-1. Deriv envoie un prix (polling 0.5s)
+1. Deriv renvoie les derniers ticks (polling toutes les 0.5s)
 2. deriv_client.py reçoit → tick_store.add()
-3. on_tick_received() → analyze()
+3. on_tick_received() → analyze() (au plus 1×/s ou à la clôture d'une bougie)
 4. analyze() :
    a. Vérifie le verrou → si valide, retourne le signal verrouillé
    b. Sinon : Contexte → MTF → Stratégies → Confirmation → FVG → Verrou
@@ -341,7 +358,7 @@ Au clic → appel `POST /settings/symbol` + `store.setCurrentSymbol()`.
 
 Le projet peut être déployé sur :
 - **Backend** : Render (render.yaml présent dans le projet)
-- **Frontend** : Vercel (vercel.json présent dans le projet)
+- **Frontend** : Vercel (`frontend/vercel.json`)
 
 Variables d'environnement nécessaires :
 ```
@@ -362,10 +379,15 @@ DERIV_API_TOKEN=  (optionnel — pour voir le solde et les positions)
 | `backend/app/analysis/market_context.py` | Phase et structure du marché |
 | `backend/app/analysis/signal_lock.py` | Verrou de signal |
 | `backend/app/analysis/confirmation.py` | Confirmation 3 bougies + invalidation |
-| `backend/app/analysis/strategies/scorer.py` | Orchestrateur des 4 stratégies |
+| `backend/app/analysis/strategies/scorer.py` | Consensus pondéré des 6 stratégies |
+| `backend/app/analysis/strategies/config.py` | Réglages du consensus (poids, seuils, mode strict) |
+| `backend/app/journal.py` | Journal de forward test |
+| `backend/backtest/run.py` | Backtest en ligne de commande |
 | `backend/app/candle_store.py` | Buffer bougies OHLC |
 | `backend/app/tick_store.py` | Buffer ticks |
 | `frontend/src/App.tsx` | Composant racine React |
 | `frontend/src/store/marketStore.ts` | État global Zustand |
 | `frontend/src/hooks/useWebSocket.ts` | Connexion WebSocket frontend |
 | `frontend/src/views/DashboardView.tsx` | Vue principale |
+| `frontend/src/store/settingsStore.ts` | Paramètres persistés (dont stratégies) |
+| `frontend/src/hooks/useStrategySync.ts` | Synchronisation des stratégies avec le backend |

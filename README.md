@@ -1,556 +1,392 @@
+# Deriv AI Trading Assistant (Trading Tools)
 
-# Deriv AI Trading Assistant
+Assistant d'aide à la décision connecté à Deriv : analyse multi-timeframe en temps réel, consensus de 6 stratégies techniques, Fair Value Gaps, gestion du risque, scanner multi-actifs, journal de forward test et backtester.
 
-Assistant de trading intelligent connecté à Deriv — analyse multi-timeframe, stratégies techniques, FVG (Smart Money), gestion du risque et flux de décision professionnel.
+> **Avertissement** — Outil d'aide à la décision, pas une garantie de gain. Les indices synthétiques Deriv sont générés par un algorithme aléatoire : aucun test mené à ce jour (backtest et journal) n'a montré d'avantage statistique durable. Ne tradez jamais de l'argent que vous ne pouvez pas perdre.
 
 ---
 
 ## Table des matières
 
-1. [Vision](#vision)
-2. [Stack technique](#stack)
-3. [Démarrage rapide](#démarrage)
-4. [Architecture du projet](#architecture)
-5. [Flux de décision professionnel](#flux)
-6. [Actifs supportés](#actifs)
-7. [Indicateurs et analyses](#analyse)
-8. [Fair Value Gaps (FVG)](#fvg)
-9. [Les 3 stratégies](#stratégies)
-10. [Gestion du risque](#risque)
-11. [Graphique en bougies](#graphique)
-12. [Interface dashboard](#dashboard)
-13. [API Backend](#api)
-14. [Phases de développement](#phases)
+1. [Fonctionnalités](#fonctionnalités)
+2. [Stack technique](#stack-technique)
+3. [Démarrage rapide](#démarrage-rapide)
+4. [Architecture du projet](#architecture-du-projet)
+5. [Flux de décision](#flux-de-décision)
+6. [Les stratégies et le consensus](#les-stratégies-et-le-consensus)
+7. [Gestion du risque](#gestion-du-risque)
+8. [Actifs supportés](#actifs-supportés)
+9. [Interface (pages)](#interface-pages)
+10. [API backend](#api-backend)
+11. [Journal et backtest : mesurer l'avantage réel](#journal-et-backtest--mesurer-lavantage-réel)
+12. [Variables d'environnement et déploiement](#variables-denvironnement-et-déploiement)
+13. [Feuille de route](#feuille-de-route)
 
 ---
 
-## Vision
+## Fonctionnalités
 
-Créer un copilote intelligent d'analyse de marché connecté à Deriv qui :
-
-- Récupère les données en temps réel (ticks + bougies OHLC sur 4 timeframes)
-- Analyse les mouvements avec indicateurs techniques et Smart Money Concept
-- Détecte les Fair Value Gaps (FVG) et zones d'imbalance
-- Émet des signaux stables avec un verrou de 3–5 minutes
-- Explique **pourquoi** entrer ou ne pas entrer, en langage clair
-- Propose un prix cible quand le signal est insuffisant
-- Surveille l'invalidation du signal tick par tick
-- Affiche le solde et les positions du compte Deriv
+- **Données temps réel** Deriv (ticks + bougies OHLC sur 5 timeframes : 1min, 5min, 15min, 30min, 1h).
+- **Moteur d'analyse en 6 étapes** : contexte de marché → vote multi-timeframe → consensus des stratégies → confirmation 3 bougies → FVG → verrou du signal.
+- **6 stratégies** (dont P2dro, désactivée par défaut) combinées par un **consensus pondéré** réglable dans les Paramètres : au moins 3 stratégies d'accord et un score ≥ 80 par défaut.
+- **Plan de position** : TP / SL basés sur l'ATR, risk/reward, mise recommandée, durée, répétitions.
+- **Terminal multi-TF**, **Scanner** de tous les actifs, **alertes de prix**, notifications navigateur et sons.
+- **Journal de forward test** (signal vs contrôle inverse) avec statistiques et courbe d'équité.
+- **Backtester** hors ligne sur l'historique Deriv, avec test nul (entrées aléatoires).
+- **Compte Deriv** (optionnel, côté API) : solde, positions ouvertes, historique. Les composants `AccountPanel` / `AccountWidget` existent mais ne sont pas encore affichés dans l'interface.
+- Thème sombre / clair, application installable (PWA).
 
 ---
 
-## Stack
+## Stack technique
 
 | Couche | Technologies |
 |--------|-------------|
-| Frontend | React 19 · TypeScript · Tailwind CSS v4 · Zustand · Vite · Lightweight Charts |
-| Backend | Python 3.12 · FastAPI · WebSocket · Uvicorn |
-| Données | Deriv WebSocket API (temps réel) |
-| Graphiques | TradingView Lightweight Charts v4 |
+| Frontend | React 19 · TypeScript · Vite · Tailwind CSS v4 · Zustand · Lightweight Charts v4 · PWA |
+| Backend | Python 3.12 · FastAPI · Uvicorn · websockets · pydantic-settings · SQLite (journal) |
+| Données | API WebSocket Deriv — `wss://api.derivws.com/trading/v1/options/ws/public` (app_id 1089) |
 
 ---
 
-## Démarrage
+## Démarrage rapide
 
 ### Backend
 
 ```bash
 cd backend
 
-# Python 3.12 requis (pas 3.13/3.14)
+# Python 3.12 requis
 py -3.12 -m venv venv
-venv\Scripts\activate        # Windows
-# source venv/bin/activate   # Linux/Mac
+venv\Scripts\activate          # Windows
+# source venv/bin/activate     # Linux / macOS
 
 pip install -r requirements.txt
 
-# Configuration
-copy .env.example .env
-# Éditer .env : ajouter DERIV_API_TOKEN si vous avez un compte
+copy .env.example .env         # puis éditer .env (token Deriv optionnel)
 
 python run.py
 ```
 
-Backend : `http://localhost:8000` · Docs API : `http://localhost:8000/docs`
+- API : `http://localhost:8000` — documentation interactive : `http://localhost:8000/docs`
+- Sous Windows, si la console affiche des erreurs d'encodage : `set PYTHONIOENCODING=utf-8`.
 
 ### Frontend
 
 ```bash
 cd frontend
 npm install
+copy .env.example .env.local   # VITE_WS_URL=ws://localhost:8000
 npm run dev
 ```
 
-Dashboard : `http://localhost:5173`
+Interface : `http://localhost:5173`
+
+### Commandes utiles
+
+| Commande | Dossier | Rôle |
+|----------|---------|------|
+| `npm run build` | frontend | Vérification TypeScript + build de production |
+| `npm run lint` | frontend | Lint (oxlint) |
+| `python stats.py` | backend | Statistiques du journal (signal vs contrôle) |
+| `python -m backtest.run` | backend | Backtest (voir plus bas) |
+| `python test_ws.py` | backend | Diagnostic de la connexion Deriv |
 
 ---
 
-## Architecture
+## Architecture du projet
 
 ```
 deriv-ai-trading-assistant/
-│
 ├── backend/
+│   ├── run.py                       # Lance uvicorn (app.main:app)
+│   ├── stats.py                     # Stats du journal en ligne de commande
+│   ├── test_ws.py                   # Diagnostic WebSocket Deriv
 │   ├── app/
-│   │   ├── main.py                    # FastAPI + startup + broadcast WebSocket
-│   │   ├── config.py                  # Variables d'environnement
-│   │   ├── deriv_client.py            # Client WebSocket Deriv (ticks + bougies 4 TF)
-│   │   ├── tick_store.py              # Buffer des derniers ticks
-│   │   ├── candle_store.py            # Buffer bougies OHLC par TF (1min/5min/15min/1h)
-│   │   ├── assets.py                  # Catalogue actifs (Volatility/Boom/Crash/Step)
-│   │   ├── account.py                 # Connexion compte Deriv (solde, positions)
-│   │   ├── connection_manager.py      # Broadcast WebSocket → Frontend
+│   │   ├── main.py                  # FastAPI, démarrage, cadence d'analyse, /settings/*
+│   │   ├── config.py                # Variables d'environnement (.env)
+│   │   ├── deriv_client.py          # Client Deriv (polling des ticks + bougies)
+│   │   ├── tick_store.py            # 500 derniers ticks
+│   │   ├── candle_store.py          # Bougies OHLC par TF (1min/5min/15min/30min/1h)
+│   │   ├── assets.py                # Catalogue des actifs (Volatility/Boom/Crash/Step)
+│   │   ├── account.py               # Compte Deriv (solde, positions)
+│   │   ├── journal.py               # Journal de forward test (SQLite)
+│   │   ├── live_state.py            # État partagé (capital, dernière analyse)
+│   │   ├── connection_manager.py    # Diffusion WebSocket vers les navigateurs
 │   │   ├── routers/
-│   │   │   ├── market.py              # WS /market/ws · REST candles/ticks
-│   │   │   └── account.py             # REST /account/info|positions|transactions
+│   │   │   ├── market.py            # WS /market/ws, bougies, ticks, prix, scanner
+│   │   │   ├── account.py           # /account/*
+│   │   │   └── journal.py           # /journal/* (stats, trades, funnel)
 │   │   └── analysis/
-│   │       ├── engine.py              # Moteur principal — flux 6 étapes
-│   │       ├── indicators.py          # EMA, RSI, MACD, ATR, BB, S/R, FVG
-│   │       ├── market_context.py      # Étape 1 : phase, structure HH/HL, swing
-│   │       ├── confirmation.py        # Étape 4 : 3 bougies consécutives
-│   │       ├── signal_lock.py         # Verrou signal (3–5 min de stabilité)
-│   │       ├── pending_order.py       # Prix cibles ≥70% confiance
-│   │       ├── position_manager.py    # TP / SL / lots / durée / répétitions
+│   │       ├── engine.py            # Moteur : flux en 6 étapes + gardes
+│   │       ├── indicators.py        # EMA, RSI, MACD, ATR, ADX, Bollinger, S/R, FVG, mise
+│   │       ├── market_context.py    # Phase, structure HH/HL, volatilité
+│   │       ├── confirmation.py      # Confirmation 3 bougies + invalidation
+│   │       ├── price_action_confirm.py # Confirmation Price Action M5
+│   │       ├── signal_lock.py       # Verrou du signal (10–15 min)
+│   │       ├── pending_order.py     # Prix cibles quand le signal est faible
+│   │       ├── position_manager.py  # TP / SL / durée / répétitions
 │   │       └── strategies/
-│   │           ├── trend_pullback.py  # Stratégie 1 — Tendance + Pullback
-│   │           ├── breakout_retest.py # Stratégie 2 — Breakout + Retest
-│   │           ├── multi_tf.py        # Stratégie 3 — Multi-TF H1/M15/M5
-│   │           └── scorer.py          # Orchestrateur + filtres anti-faux signaux
-│   ├── run.py
-│   └── requirements.txt
+│   │           ├── config.py        # Réglages du consensus (poids, seuils, mode strict)
+│   │           ├── scorer.py        # Consensus pondéré + filtres anti-faux signaux
+│   │           ├── _utils.py        # ATR, swings, rejets, engulfing, resample…
+│   │           ├── trend_pullback.py
+│   │           ├── breakout_retest.py
+│   │           ├── multi_tf.py
+│   │           ├── volatility_breakout.py
+│   │           ├── smc.py
+│   │           └── p2dro.py
+│   ├── backtest/                    # run.py, engine.py, data_fetcher.py, report.py
+│   └── data/                        # journal.db + cache du backtest (non versionnés)
 │
 └── frontend/
     └── src/
-        ├── App.tsx                    # Dashboard principal
-        ├── store/marketStore.ts       # État global (ticks, analyse, bougies, FVG)
-        ├── hooks/useWebSocket.ts      # WS : tick + analyse + snapshot bougies
-        ├── utils/format.ts            # Formatage prix 4 décimales
-        └── components/
-            ├── DecisionBanner.tsx     # ① ACHETEZ / VENDEZ / NE RIEN FAIRE
-            ├── CandleChart.tsx        # ② Graphique bougies Lightweight Charts
-            ├── PriceCard.tsx          # Prix temps réel + variation + tendance
-            ├── SignalCard.tsx         # Signal + 🔒 verrou + compte à rebours
-            ├── AssetSelector.tsx      # Sélection actif (Volatility/Boom/Crash/Step)
-            ├── CapitalSettings.tsx    # Capital + mises 1%/2%/3%
-            ├── AccountPanel.tsx       # Compte Deriv : solde, positions, historique
-            ├── FVGPanel.tsx           # Zones FVG avec alertes de proximité
-            ├── MarketContextCard.tsx  # Phase marché, structure HH/HL, swing
-            ├── ConfirmationCard.tsx   # 3 bougies consécutives + invalidation
-            ├── PendingOrdersCard.tsx  # Prix cibles si signal faible
-            ├── StrategiesPanel.tsx    # Score des 3 stratégies (dépliable)
-            ├── PositionCard.tsx       # TP/SL/lots/durée/répétitions
-            ├── MTFPanel.tsx           # Tableau 1h/15min/5min/1min
-            ├── TickFeed.tsx           # Flux des derniers prix
-            ├── MiniChart.tsx          # Graphique SVG léger (secondaire)
-            └── ConnectionStatus.tsx   # Indicateur connexion WS
+        ├── App.tsx                  # Coque : barre latérale, routage par #hash, vues chargées à la demande
+        ├── views/                   # Accueil, Dashboard, Terminal, Scanner, Analyse,
+        │                            # Positions, Historique, Paramètres, Guide
+        ├── components/              # Bannière, graphique, panneaux d'analyse…
+        ├── store/                   # marketStore, settingsStore, alertsStore, positionTracker
+        ├── hooks/                   # useWebSocket, useStrategySync, useJournal, usePriceAlerts…
+        └── utils/                   # api, format, indicateurs côté client, actifs
 ```
 
 ---
 
-## Flux de décision professionnel
+## Flux de décision
 
-6 étapes séquentielles. Un signal n'est émis qu'après toutes les validations.
+Le prix est diffusé à chaque tick. L'analyse complète tourne **au plus une fois par seconde** (et immédiatement à la clôture d'une bougie). Tant qu'un signal est verrouillé, seuls le prix et l'invalidation sont vérifiés.
 
 ```
 Tick reçu
-    │
-    ├─► Signal encore verrouillé ? (bougie M5 non clôturée)
-    │       OUI → prix mis à jour + check invalidation tick par tick
-    │       Invalidé ? → alerte rouge, verrou cassé
-    │
-    └─► NON → Recalcul complet :
-              │
-              ├─ ÉTAPE 1 : Contexte marché (M15)
-              │     Phase    : trending_up / trending_down / ranging / breakout
-              │     Structure: HH+HL (bullish) / LH+LL (bearish) / mixed
-              │     Niveaux  : swing high, swing low, range total
-              │     Volatilité: low / medium / high / extreme
-              │
-              ├─ ÉTAPE 2 : Analyse 4 timeframes
-              │     1h   : direction macro        (poids 4)
-              │     15min: zone d'entrée          (poids 3)
-              │     5min : timing                 (poids 2)
-              │     1min : déclencheur            (poids 1)
-              │     → EMA, RSI, MACD, BB, S/R, ATR, FVG sur chaque TF
-              │
-              ├─ ÉTAPE 3 : 3 stratégies (score /100)
-              │     Trend+Pullback  ≥ 80/100
-              │     Breakout+Retest ≥ 85/100
-              │     Multi-TF        ≥ 70/100
-              │     + Filtres anti-faux signaux
-              │     → Consensus 2/3 ou 3/3
-              │
-              ├─ ÉTAPE 4 : Confirmation structurelle
-              │     3 bougies M15 consécutives :
-              │     EMA20 > EMA50 · RSI favorable · MACD histogram · Prix vs EMA
-              │     → Pénalité -20pts si < 3 bougies
-              │
-              ├─ ÉTAPE 5 : FVG (Fair Value Gaps)
-              │     Détection sur 60 bougies M15
-              │     FVG proche → +4 à +8 pts de confiance
-              │     Prix dans zone FVG → "Entrée optimale"
-              │
-              ├─ ÉTAPE 6 : Signal verrouillé
-              │     BUY/SELL si confiance ≥ 60%
-              │     Durée verrou : 5min (≥80%) ou 3min
-              │     Message : contexte + raisons + mise + TP/SL
-              │
-              └─ SURVEILLANCE tick par tick
-                    BUY invalidé si : SL cassé · Support rompu · EMA20 < EMA50 · RSI < 32
-                    SELL invalidé si: SL cassé · Résistance cassée · EMA20 > EMA50 · RSI > 68
+ ├─► Signal verrouillé encore valide ?
+ │     OUI → mise à jour du prix + contrôle d'invalidation tick par tick
+ │           (invalidé → signal NEUTRE, verrou cassé)
+ └─► NON → analyse complète
+       ÉTAPE 1  Contexte M15 : phase, structure HH/HL ou LH/LL, volatilité
+                GARDE 1 : volatilité extrême → NE RIEN FAIRE
+       ÉTAPE 2  5 timeframes : EMA, RSI, MACD, ATR, ADX, Bollinger, S/R
+                Vote pondéré : 1h ×4 · 30min ×3 · 15min ×3 · 5min ×2 · 1min ×1
+                BUY/SELL si ≥ 3 TF alignés (signal faible si 2)
+                GARDE 2 : structure contraire au signal → bloqué
+       ÉTAPE 3  Consensus des stratégies (voir section suivante)
+                GARDE 3  : filtres anti-faux signaux → signal annulé
+                GARDE 3b : mode strict, consensus ou score insuffisant → NEUTRE
+       ÉTAPE 4  Confirmation : 3 bougies M15 consécutives (EMA20/50, RSI, MACD, +DI/−DI)
+                4b : un pattern Price Action M5 (engulfing, pin bar, marubozu) peut confirmer
+                GARDE 4 : non confirmé → signal affiché mais mise = 0
+       ÉTAPE 5  FVG sur 60 bougies M15 : FVG fort proche → +8, proche → +4
+       ÉTAPE 6  Verrou si BUY/SELL confirmé, confiance ≥ 60 et mise > 0
+                Durée : 15 min (confiance ≥ 80) ou 10 min
 ```
 
-### Stabilité du signal
+**Invalidation pendant le verrou** : stop cassé, support/résistance rompu, croisement EMA20/EMA50 contraire, RSI extrême.
 
-```
-Problème amateur : signal change toutes les 24 secondes (bruit du marché)
-
-Solution implémentée :
-  10h15:00  Bougie M5 clôture  →  Analyse complète  →  Signal BUY verrouillé 5min
-  10h15:25  Tick reçu          →  Prix mis à jour   →  Signal BUY maintenu
-  10h15:49  Tick reçu          →  Check invalidation →  Signal BUY maintenu (pas de cassure)
-  10h20:00  Nouvelle bougie M5 →  Analyse complète  →  Nouveau signal calculé
-```
+Un signal n'est jamais émis avant **30 ticks** reçus.
 
 ---
 
-## Actifs supportés
+## Les stratégies et le consensus
 
-### Volatility Indices
-| Symbole | Nom | Risque | Durée conseillée |
-|---------|-----|--------|-----------------|
-| R_10 | Volatility 10 Index | Modéré | 5min – 4h |
-| R_25 | Volatility 25 Index | Modéré | 5min – 3h |
-| R_50 | Volatility 50 Index | Élevé | 3min – 2h |
-| R_75 | Volatility 75 Index | Élevé | 2min – 1h |
-| R_100 | Volatility 100 Index | Extrême | 1min – 30min |
-| 1HZ10V | Volatility 10 (1s) | Modéré | 1min – 30min |
-| 1HZ100V | Volatility 100 (1s) | Extrême | 1min – 15min |
+Chaque stratégie note la situation sur 100 et n'est « active » qu'au-dessus de son seuil. Toutes tournent sur M15 (avec H4/H1/M5 selon le cas).
 
-### Boom Indices ⚡ — BUY uniquement
-| Symbole | Spike | Durée max |
-|---------|-------|-----------|
-| BOOM300N | ~1/300 ticks | 1h |
-| BOOM500 | ~1/500 ticks | 1h30 |
-| BOOM1000 | ~1/1000 ticks | 2h |
+| Stratégie | Clé | Seuil | Logique |
+|-----------|-----|-------|---------|
+| Trend + Pullback | `trend_pullback` | 80 | Tendance EMA50/200 (repli EMA20/50) + ADX (< 20 bloque) · repli dans la zone EMA20 · déclencheur : rejet, engulfing ou cassure d'inside bar |
+| Breakout + Retest | `breakout_retest` | 85 | Niveaux clés H4 (reconstruits depuis H1) et H1 · cassure ≥ 0,2 ATR dans les 12 dernières bougies · retest ±0,3 ATR · bougie de rejet |
+| Multi-TF H1/M15/M5 | `multi_timeframe` | 70 | Tendance H1 · zone M15 · déclencheur M5 : croisement MACD, engulfing, RSI qui franchit 50 avec MACD du bon côté de 0 |
+| Cassure de volatilité | `volatility_breakout` | 80 | Clôture hors du canal Donchian 20 · maintien ≤ 1,5 ATR du niveau · expansion de l'ATR · compression préalable des Bollinger |
+| Smart Money (SMC) | `smc` | 80 | Balayage de liquidité → BOS/CHoCH → premier retour dans le FVG ou l'order block de l'impulsion |
+| P2dro | `p2dro` | 75 | Pin bar H1/M30 + ligne de tendance + divergence RSI. **Désactivée par défaut** (comparaison possible) |
 
-### Crash Indices ⚡ — SELL uniquement
-| Symbole | Spike | Durée max |
-|---------|-------|-----------|
-| CRASH300N | ~1/300 ticks | 1h |
-| CRASH500 | ~1/500 ticks | 1h30 |
-| CRASH1000 | ~1/1000 ticks | 2h |
+Les anciennes variantes ont été **fusionnées** pour éviter les doublons : EMA + ADX et zone EMA20/50 + pin/inside bar → Trend + Pullback ; Break & Retest H4 → Breakout + Retest ; RSI 50 + MACD → déclencheur Multi-TF. Pas de D1 : les indices tournent 24h/24 et H4 suffit.
 
-### Step Index
-| Symbole | Description |
-|---------|-------------|
-| stpRNG | Mouvements réguliers ±0.1, spread minimal |
+### Règle du consensus (`scorer.py`)
 
----
+1. Seules les stratégies **activées** comptent.
+2. Direction retenue si **au moins N stratégies actives sont d'accord** (N = consensus minimum, plafonné au nombre de stratégies activées) **et** si elles ont la majorité **pondérée**.
+3. Score = moyenne pondérée des stratégies d'accord, + 5 si 3 d'accord, + 8 si 4 ou plus. P2dro (si activée) : + 10 si elle confirme, − 5 si elle contredit.
+4. **Filtres anti-faux signaux** : range < 1,5 ATR ou bougie M15 > 2 ATR → bloqué ; Trend + Pullback et Multi-TF opposées → − 10.
+5. Entrée autorisée si non filtré, direction définie et **score ≥ score minimum**.
 
-## Indicateurs et analyses
+### Réglages (Paramètres → Stratégies, ou `POST /settings/strategies`)
 
-### Indicateurs calculés (`indicators.py`)
+| Réglage | Défaut | Bornes |
+|---------|--------|--------|
+| Consensus minimum | 3 | 3 → nombre de stratégies activées (max 6) |
+| Score minimum | 80 | 75 → 95 |
+| Mode strict | activé | sans consensus, le vote des timeframes seul ne donne pas de signal |
+| Poids par stratégie | ×1 | ×0,5 → ×3 |
+| Stratégies activées | toutes sauf P2dro | au moins 3 |
 
-| Indicateur | Paramètres | Usage |
-|-----------|-----------|-------|
-| EMA | 20, 50, 100, 200 | Tendance, pullback, croisements |
-| RSI | 14 (Wilder) | Surachat/survente, momentum |
-| MACD | 12/26/9 | Croisements, histogram, accélération |
-| ATR | 14 (Wilder H/L/C) | Volatilité réelle, calibrage TP/SL |
-| Bollinger Bands | 20/2σ | Niveaux statistiques, squeeze |
-| Support/Résistance | 30 bougies | Niveaux structurels |
-| FVG | 60 bougies lookback | Zones d'imbalance SMC |
-
-### Contexte marché (`market_context.py`)
-- **Phase** : trending_up / trending_down / ranging / breakout
-- **Structure** : pivots HH/HL/LH/LL détectés algorithmiquement
-- **Régime de volatilité** : ATR% → low / medium / high / extreme
-
-### Confirmation structurelle (`confirmation.py`)
-3 bougies M15 consécutives doivent valider :
-- EMA20 > EMA50 (BUY) ou EMA20 < EMA50 (SELL)
-- RSI > 45 (BUY) ou RSI < 55 (SELL)
-- MACD histogram dans le bon sens
-- Prix de bon côté de l'EMA20
-
-### Verrou de signal (`signal_lock.py`)
-- Minimum **30 ticks** avant d'émettre quoi que ce soit
-- Recalcul uniquement à la **clôture d'une bougie M5**
-- Durée : **5min** si confiance ≥80%, **3min** sinon
-- Invalidation immédiate si les conditions techniques cassent
-
----
-
-## Fair Value Gaps (FVG)
-
-Concept du **Smart Money Concept (SMC)**. Un FVG est une zone d'imbalance créée quand le marché se déplace si vite qu'il laisse un vide entre 3 bougies consécutives.
-
-```
-FVG Haussier : low[i] > high[i-2]  →  zone = [high[i-2], low[i]]
-FVG Baissier : high[i] < low[i-2]  →  zone = [high[i], low[i-2]]
-```
-
-**Utilisation :**
-- FVG haussier sous le prix → zone d'achat potentielle (rebond attendu)
-- FVG baissier au-dessus → zone de vente potentielle
-- Entrée idéale = **milieu de la zone** (midpoint)
-
-**Intégration dans le système :**
-- Détecté sur 60 dernières bougies M15
-- FVG fort et proche → +8 pts de confiance
-- FVG moyen et proche → +4 pts
-- Prix dans la zone → message "Entrée optimale ⚡"
-- Affiché sur le graphique en bougies (rectangles violets)
-- Alertes de proximité à moins de 0.2% du niveau
-
-**Force des FVG :**
-| Force | Condition | Utilisation |
-|-------|-----------|-------------|
-| Fort ★ | Taille > 0.5×ATR | Entrée prioritaire |
-| Moyen ◆ | Taille > 0.2×ATR | Entrée normale |
-| Faible | Taille < 0.2×ATR | Informatif seulement |
-
----
-
-## Les 3 stratégies
-
-### Stratégie 1 — Trend + Pullback (seuil ≥ 80/100)
-
-Entrer dans le sens de la tendance après un repli sur EMA.
-
-| Condition | Points |
-|-----------|--------|
-| Tendance EMA50/200 | 30 |
-| Pullback EMA20/50 (tolérance 0.5×ATR) | 30 |
-| Bougie de confirmation (engulfing, pin bar) | 20 |
-| RSI en zone favorable | 20 |
-
-### Stratégie 2 — Breakout + Retest (seuil ≥ 85/100)
-
-Cassure d'un niveau, retour pour le tester avant de reprendre.
-
-| Condition | Points |
-|-----------|--------|
-| Cassure validée > 0.2×ATR | 40 |
-| Retest du niveau cassé ±0.6×ATR | 30 |
-| Bougie de confirmation post-retest | 20 |
-| Filtre ATR (mouvement non épuisé < 2×ATR) | 10 |
-
-### Stratégie 3 — Multi-TF H1/M15/M5 (seuil ≥ 70/100)
-
-| Condition | Points |
-|-----------|--------|
-| Tendance H1 (EMA50 vs EMA200) | 30 |
-| Confirmation M15 (pullback S/R + RSI) | 35 |
-| Déclencheur M5 (MACD croise + engulfing) | 35 |
-
-### Filtres anti-faux signaux
-
-Signal **bloqué** si :
-- Bougie M15 > 2×ATR moyen → mouvement épuisé
-- Range < 1.5×ATR → consolidation trop étroite
-- Stratégie 1 et 3 se contredisent → pénalité -10pts
-- Moins de 2/3 stratégies actives
-
-| Score final | Décision |
-|-------------|---------|
-| 90–100 | Très fort → entrer |
-| 80–89 | Fort → entrer |
-| 70–79 | Moyen → entrer avec prudence |
-| < 70 | Ne pas entrer |
+Les mêmes bornes sont appliquées côté serveur : une valeur hors limite est ramenée dans les bornes, et désactiver trop de stratégies renvoie une erreur 422.
 
 ---
 
 ## Gestion du risque
 
-### Mise recommandée
+### Mise recommandée (`indicators.recommended_stake`)
 
-| Alignement MTF | Régime | Mise max |
-|---------------|--------|----------|
-| 4/4 TF | Calme | 3% du capital |
-| 3/4 TF | Normal | 2% du capital |
-| 2/4 TF | Normal | 1% du capital |
-| < 2/4 | Tout | 0$ |
-| Tout | Instable | 0$ |
+| Timeframes alignés | Plafond |
+|--------------------|---------|
+| 4 ou 5 | 3 % du capital |
+| 3 | 2 % |
+| 2 | 1 % |
+| < 2, marché instable ou signal neutre | 0 |
 
-La mise est modulée par la confiance : 60%→100% confiance = 50%→100% du plafond.
+La confiance module le plafond : 60 % → 100 % de confiance = 50 % → 100 % du plafond. Aucune mise n'est proposée sans confirmation.
 
-### Plan de position
-
-Pour chaque signal BUY/SELL :
+### Plan de position (`position_manager.py`)
 
 | Paramètre | Calcul |
 |-----------|--------|
-| Take Profit | ATR × facteur actif (1.5×–2.5×) |
-| Stop Loss | ATR × 1.5 |
-| Risk/Reward | TP/SL (idéal ≥ 1:1.5) |
-| Durée | Adaptée à l'actif, max 24h |
-| Répétitions | Budget série = 10% capital, max 5× |
+| Take Profit | ATR × facteur de l'actif (1,5 à 2,5) |
+| Stop Loss | ATR × 1,5 |
+| Risk/Reward | TP / SL |
+| Durée | adaptée à l'actif |
+| Répétitions | budget de série limité, 5 au maximum |
+
+Le **calculateur de risque** du Dashboard calcule la taille de position : risque ($) = capital × risque %, taille = risque ÷ distance au stop.
 
 ---
 
-## Graphique en bougies
+## Actifs supportés
 
-Composant `CandleChart.tsx` — Lightweight Charts v4 (TradingView).
-
-**Overlays :**
-| Overlay | Couleur | Toggle |
-|---------|---------|--------|
-| EMA 20 | Bleu | ✓ |
-| EMA 50 | Orange | ✓ |
-| Bollinger Bands | Rouge/Vert pointillés | ✓ |
-| FVG Zones | Violet (price lines haut/milieu/bas) | ✓ |
-| Support | Bleu tirets | ✓ |
-| Résistance | Orange tirets | ✓ |
-| Signal BUY/SELL | Flèche verte/rouge sur bougie | auto |
-| Marqueurs FVG | Flèche violette sur bougie | auto |
-
-**Timeframes disponibles :** 1min · 5min · 15min · 1h (sélecteur dans l'interface)
-
-**Fonctionnement :**
-- À la connexion WebSocket → snapshot complet des bougies envoyé immédiatement
-- Chaque tick → mise à jour de la bougie courante (high/low/close)
-- EMA calculée côté frontend sur la série complète pour une ligne continue
-- Bollinger calculé localement (SMA + écart-type sur 20 périodes)
-
-### Changement d'actif en temps réel
-
-Quand l'utilisateur sélectionne un nouvel actif dans `AssetSelector` :
-
-**Backend — `POST /settings/symbol?symbol=R_75`**
-1. Met à jour `_current_symbol`
-2. Vide `tick_store` (supprime les ticks de l'ancien actif)
-3. Vide `candle_store` sur les 4 TF
-4. Réinitialise le verrou de signal (`signal_lock`)
-5. Ferme la connexion Deriv → reconnexion automatique
-6. Souscrit aux ticks + bougies du nouvel actif
-7. Broadcast le snapshot complet au frontend après 1s
-
-**Frontend — `setCurrentSymbol(symbol)`**
-1. Vide `ticks`, `analysis`, `candles` dans le store
-2. Reçoit `candles_snapshot` → graphique se recharge
-3. Header mis à jour
+| Famille | Symboles | Remarque |
+|---------|----------|----------|
+| Volatility | R_10, R_25, R_50, R_75, R_100 | Volatilité constante |
+| Volatility (1s) | 1HZ10V, 1HZ25V, 1HZ50V, 1HZ75V, 1HZ100V | Un tick par seconde — **1HZ50V par défaut** |
+| Boom | BOOM300N, BOOM500, BOOM1000 | Pics haussiers → **BUY uniquement** |
+| Crash | CRASH300N, CRASH500, CRASH1000 | Pics baissiers → **SELL uniquement** |
+| Step | stpRNG | Pas fixes, mouvements réguliers |
 
 ---
 
-Layout à 2 zones :
+## Interface (pages)
 
-### Zone principale (toujours visible)
-```
-[Bannière de décision — ACHETEZ / VENDEZ / NE RIEN FAIRE]
-[Sélecteur actif]   [Capital]
-[Prix + tendance]   [Signal + verrou + compte à rebours]
-[Graphique bougies — Lightweight Charts]
-[▼ Voir l'analyse complète]
-```
+| Page | Contenu |
+|------|---------|
+| Accueil | Présentation, prix de tous les actifs en direct |
+| Dashboard | Bannière ACHETEZ / VENDEZ / NE RIEN FAIRE, prix, signal + verrou, graphique, tableau MTF, calculateur de risque, alertes de prix |
+| Terminal | Graphiques des 5 timeframes : disposition « Focus » ou « Grille ». Raccourcis : 1–5 = TF, G = disposition, F = plein écran |
+| Scanner | Tous les actifs sur M5 : tendance, RSI, volatilité, score (rafraîchi toutes les 60 s) |
+| Analyse | Contexte, confirmation, stratégies et consensus, FVG, ordres en attente, MTF, flux de ticks |
+| Positions | Choix de l'actif et du capital, plan de position, ordres en attente, suivi manuel des positions (style MT5) |
+| Historique | Journal : statistiques, signal vs contrôle, entonnoir des rejets, graphiques de performance |
+| Paramètres | Apparence, marché et risque, **stratégies** (consensus, score, mode strict, poids), graphiques, notifications et son, export / import, état du système |
+| Guide | Mode d'emploi et règles d'entrée |
 
-### Zone détaillée (dépliable)
-```
-[Compte Deriv — solde, positions, transactions]
-[Ordres en attente — si signal < 70%]
-[FVG Panel — zones d'imbalance]
-[Contexte marché]   [Confirmation 3 bougies]
-[3 Stratégies]      [Plan de position TP/SL]
-[MTF Tableau]       [Flux de ticks]
-```
-
-### Composants
-
-| Composant | Rôle |
-|-----------|------|
-| `DecisionBanner` | Message principal : ACHETEZ/VENDEZ/NE RIEN FAIRE avec FVG intégré |
-| `CandleChart` | Graphique bougies Lightweight Charts avec tous les overlays |
-| `PriceCard` | Prix 4 décimales + variation + tendance |
-| `SignalCard` | Signal + 🔒 verrou + compte à rebours + mise |
-| `AssetSelector` | Grille des actifs par famille (Volatility/Boom/Crash/Step) |
-| `CapitalSettings` | Saisie capital + aperçu mises 1%/2%/3% |
-| `AccountPanel` | Solde, type compte, positions ouvertes, historique |
-| `FVGPanel` | Zones FVG avec force, distance, alertes proximité |
-| `MarketContextCard` | Phase, structure, swing high/low, volatilité |
-| `ConfirmationCard` | 3 bougies M15 + cercle de score + surveillance |
-| `PendingOrdersCard` | Prix cibles avec confiance ≥70% |
-| `StrategiesPanel` | Score des 3 stratégies, filtres, verdict |
-| `PositionCard` | TP/SL/R:R/lots/durée/répétitions/sortie |
-| `MTFPanel` | Tableau 4 TF avec EMA/RSI/MACD/ATR |
-| `TickFeed` | Flux temps réel des derniers prix |
+Les réglages sont enregistrés dans le navigateur (`localStorage`, clé `tt-settings`). Les réglages de stratégies sont envoyés au backend à chaque modification et à chaque reconnexion.
 
 ---
 
-## API Backend
+## API backend
 
 | Méthode | Endpoint | Description |
 |---------|----------|-------------|
-| GET | `/` | Statut + compteurs |
-| GET | `/health` | Santé système |
-| WS | `/market/ws` | WebSocket (ticks + analyse + bougies) |
-| GET | `/market/last-tick` | Dernier tick |
-| GET | `/market/ticks?limit=N` | N derniers ticks |
-| GET | `/market/candles/{tf}` | Bougies d'un TF |
-| GET | `/market/candles` | Bougies tous les TF |
-| GET | `/analysis` | Analyse MTF complète |
-| POST | `/settings/amount?amount=N` | Définir le capital |
-| GET | `/settings/amount` | Lire le capital |
-| POST | `/settings/symbol?symbol=X` | Changer l'actif |
-| GET | `/assets` | Liste tous les actifs |
-| GET | `/account/status` | Statut connexion compte |
-| GET | `/account/info` | Solde, devise, loginid |
-| GET | `/account/positions` | Positions ouvertes |
-| GET | `/account/transactions?limit=N` | Historique |
-| POST | `/account/connect` | Reconnexion compte |
+| GET | `/` · `/health` | Statut, compteurs, nombre de bougies |
+| WS | `/market/ws` | Flux temps réel (ticks, analyse, bougies) |
+| GET | `/market/last-tick` · `/market/ticks?limit=N` | Derniers ticks |
+| GET | `/market/candles` · `/market/candles/{tf}` | Bougies (tous TF ou un TF) |
+| GET | `/market/prices` | Dernier prix de tous les actifs (cache 3 s) |
+| GET | `/market/scan?force=true` | Scanner multi-actifs (cache serveur) |
+| GET | `/analysis` | Dernière analyse complète |
+| GET / POST | `/settings/amount` | Capital de référence |
+| GET / POST | `/settings/strategies` | Réglages du consensus des stratégies |
+| POST | `/settings/symbol?symbol=X` | Changer l'actif suivi |
+| GET | `/assets` | Catalogue des actifs |
+| GET | `/account/status` · `/account/info` | Statut et solde du compte |
+| GET | `/account/positions` · `/account/transactions?limit=N` | Positions et historique |
+| POST | `/account/connect` · `/account/set-token` | Reconnexion / token saisi dans l'interface (gardé en mémoire uniquement) |
+| GET | `/journal/stats` · `/journal/trades` · `/journal/funnel` | Journal de forward test |
 
-### Messages WebSocket entrants
+### Messages WebSocket envoyés au navigateur
 
-```json
-// Tick + analyse
-{ "type": "tick", "symbol": "R_50", "price": 90.4258, "timestamp": 1720864500,
-  "analysis": { "signal": {...}, "fvgs": [...], "position": {...}, ... } }
+| `type` | Contenu |
+|--------|---------|
+| `tick` | prix + bougie en cours de chaque TF (`candles`) + `analysis` quand elle vient d'être recalculée (signal, stratégies, FVG, position…) |
+| `candles_snapshot` | toutes les bougies de chaque TF (à la connexion et après un changement d'actif) |
+| `symbol_changed` | l'actif a changé : le navigateur réinitialise son état |
 
-// Snapshot initial des bougies (envoyé à la connexion)
-{ "type": "candles_snapshot",
-  "data": { "1min": [...], "5min": [...], "15min": [...], "1h": [...] } }
+Un seul message par tick : il n'y a plus de message `candle_update` séparé.
 
-// Mise à jour bougie en cours (chaque tick)
-{ "type": "candle_update", "timeframe": "5min", "granularity": 300,
-  "candle": { "time": 1720864500, "open": 90.41, "high": 90.45, "low": 90.39, "close": 90.4258 } }
+Exemple de réglage des stratégies :
+
+```bash
+curl -X POST http://localhost:8000/settings/strategies \
+  -H "Content-Type: application/json" \
+  -d '{"min_consensus": 3, "min_score": 80, "strict": true,
+       "enabled": {"p2dro": false}, "weights": {"smc": 1.5}}'
 ```
 
 ---
 
-## Variables d'environnement
+## Journal et backtest : mesurer l'avantage réel
+
+### Journal de forward test (`app/journal.py`)
+
+Chaque signal actionnable est enregistré dans `backend/data/journal.db` avec son TP/SL, puis suivi tick par tick (60 min maximum). Pour chaque signal, un **trade contrôle inverse** est ouvert au même instant. Si le moteur a un vrai avantage, le signal doit nettement battre son contrôle. Page **Historique** ou `python stats.py`.
+
+### Backtest (`backend/backtest/`)
+
+```bash
+cd backend
+python -m backtest.run                                   # 1HZ50V, 90 jours
+python -m backtest.run --symbol R_50 --days 60 --cost 0.02
+python -m backtest.run --min-score 85 --min-consensus 4 --disable p2dro,smc
+```
+
+| Option | Rôle |
+|--------|------|
+| `--symbol` / `--days` | Actif et profondeur d'historique (Deriv limite l'historique M1 à environ 44 jours) |
+| `--cost` | Commission en % |
+| `--refresh` | Ignorer le cache `backend/data/cache/` |
+| `--no-null` | Désactiver le test nul (entrées aléatoires) |
+| `--min-score` / `--min-consensus` / `--disable` | Mêmes réglages que la page Paramètres |
+
+Le backtest n'entre que lorsque le moteur valide (`enter_now`), comme en direct. Il est lent : comptez environ une heure pour 40 jours.
+
+**Résultats actuels (1HZ50V, environ 44 jours)** : aucune stratégie seule ni aucun consensus ne bat nettement le hasard (R moyen entre −0,2 et +0,05, du même ordre que l'incertitude). Avec consensus 3 + score 80 + mode strict, le moteur **n'a émis aucun signal** sur environ 35 jours : plusieurs stratégies d'accord au même instant est un événement très rare. Prochaines pistes : tester Boom/Crash et Step Index, et un consensus sur une fenêtre glissante.
+
+---
+
+## Variables d'environnement et déploiement
+
+### `backend/.env`
 
 ```env
-DERIV_APP_ID=1089           # App ID Deriv (1089 = app démo publique)
-DERIV_API_TOKEN=            # Token personnel (optionnel pour données publiques)
+DERIV_APP_ID=1089
+DERIV_API_TOKEN=            # optionnel : solde et positions du compte
+ALLOWED_ORIGINS=["http://localhost:5173","http://localhost:3000"]
+# DERIV_WS_URL=wss://api.derivws.com/trading/v1/options/ws/public   (valeur par défaut)
+# DERIV_DEBUG_RAW=1          # journaliser chaque message brut Deriv
 ```
 
-Créer un token API : https://app.deriv.com/account/api-token
-Permissions nécessaires : **Read** + **Trade** (si vous souhaitez voir les positions)
+Créer un token : https://app.deriv.com/account/api-token (droits **Read**, + **Trade** pour les positions).
 
-> ⚠️ Ne jamais partager votre token API. Le mettre uniquement dans `backend/.env`.
+> ⚠️ Ne jamais versionner `backend/.env` ni partager le token. `*.db`, `backend/data/cache/` et `.claude/settings/` sont exclus par `.gitignore`.
 
----
+### `frontend/.env.local`
 
-## Phases de développement
+```env
+VITE_WS_URL=ws://localhost:8000      # URL du backend, sans /market/ws
+```
 
-| Phase | Statut | Contenu |
-|-------|--------|---------|
-| **Phase 1 — MVP** | ✅ | Connexion Deriv, ticks R_50, dashboard basique |
-| **Phase 2 — Indicateurs** | ✅ | EMA, RSI, MACD, Bollinger, Support/Résistance |
-| **Phase 3 — MTF** | ✅ | 4 timeframes, bougies OHLC, analyse pondérée |
-| **Phase 4 — Stratégies** | ✅ | 3 stratégies, scorer, filtres anti-faux signaux |
-| **Phase 5 — Flux pro** | ✅ | Contexte, confirmation 3 bougies, verrou, invalidation |
-| **Phase 6 — Multi-actifs** | ✅ | Boom/Crash/Volatility/Step, position manager |
-| **Phase 7 — FVG / SMC** | ✅ | Fair Value Gaps, zones d'imbalance, intégration signal |
-| **Phase 8 — Graphique bougies** | ✅ | Lightweight Charts, EMA/BB/FVG/S/R sur le graphique |
-| **Phase 9 — Compte Deriv** | ✅ | Solde temps réel, positions ouvertes, historique |
-| **Phase 10 — IA/ML** | 🔲 | XGBoost/LSTM, prédictions, score de probabilité |
-| **Phase 11 — Comptes users** | 🔲 | Auth, historique personnel, multi-utilisateurs |
-| **Phase 12 — Automatisation** | 🔲 | Exécution auto des trades via API Deriv |
+### Production
+
+- **Backend** : Render (`render.yaml`), commande `uvicorn app.main:app --host 0.0.0.0 --port $PORT`. Renseigner `DERIV_API_TOKEN` dans le tableau de bord Render.
+- **Frontend** : Vercel (`frontend/vercel.json`). Les domaines `*.vercel.app` sont autorisés par CORS.
 
 ---
 
-> **Avertissement** : Cet assistant est un outil d'aide à la décision. Il ne garantit aucun gain.
-> Tout trading comporte un risque de perte en capital. Ne jamais trader avec de l'argent
-> que vous ne pouvez pas vous permettre de perdre. Les indices synthétiques Deriv
-> (Boom/Crash notamment) peuvent générer des pertes très rapides.
+## Feuille de route
+
+| Étape | Statut |
+|-------|--------|
+| Données temps réel, indicateurs, analyse multi-timeframe | ✅ |
+| Flux de décision pro (contexte, confirmation, verrou, invalidation) | ✅ |
+| Multi-actifs, plan de position, FVG / SMC | ✅ |
+| Compte Deriv, journal de forward test, backtester | ✅ |
+| Refonte : performance, Terminal, Scanner, Paramètres, alertes, PWA | ✅ |
+| Pondération des stratégies et seuils élevés | ✅ |
+| 6 stratégies fusionnées (Volatilité, SMC ajoutées ; P2dro optionnelle) | ✅ |
+| Tests Boom/Crash/Step, consensus sur fenêtre glissante | 🔲 |
+| Comptes utilisateurs, exécution automatique | 🔲 |

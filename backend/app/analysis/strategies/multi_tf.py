@@ -12,12 +12,14 @@ Score max : 100 pts
     RSI en zone favorable   : 20 pts
   Déclencheur M5            : 35 pts
     MACD croisement         : 15 pts
+      (ou RSI croise 50 + MACD du bon côté de 0 — momentum)
     Bougie engulfing/forte  : 20 pts
 
 Seuil : ≥ 70 pts (Moyen), ≥ 80 (Fort), ≥ 90 (Très fort)
 """
 
 from typing import Optional
+from app.analysis.indicators import rsi
 from app.analysis.strategies.base import StrategySignal, score_label
 
 
@@ -149,12 +151,25 @@ def run(
         bullish_cross = (macd_line_m5 > macd_signal_m5 and macd_prev_m5 <= macd_signal_prev_m5)
         bearish_cross = (macd_line_m5 < macd_signal_m5 and macd_prev_m5 >= macd_signal_prev_m5)
 
+        # Momentum (fusion) : RSI M5 qui croise 50 dans le sens de la tendance
+        # pendant que le MACD est du bon côté de zéro
+        rsi_now  = rsi(closes_m5, 14) if closes_m5 and len(closes_m5) >= 16 else None
+        rsi_prev = rsi(closes_m5[:-1], 14) if closes_m5 and len(closes_m5) >= 16 else None
+        rsi_up   = rsi_now is not None and rsi_prev is not None and rsi_prev <= 50 < rsi_now
+        rsi_down = rsi_now is not None and rsi_prev is not None and rsi_prev >= 50 > rsi_now
+
         if macro_dir == "BUY" and bullish_cross:
             macd_score = 15
             met.append(f"M5 — MACD croisement haussier ↑ [+15]")
         elif macro_dir == "SELL" and bearish_cross:
             macd_score = 15
             met.append(f"M5 — MACD croisement baissier ↓ [+15]")
+        elif macro_dir == "BUY" and rsi_up and macd_line_m5 > 0:
+            macd_score = 15
+            met.append(f"M5 — RSI croise 50 à la hausse ({rsi_now:.1f}) avec MACD > 0 [+15]")
+        elif macro_dir == "SELL" and rsi_down and macd_line_m5 < 0:
+            macd_score = 15
+            met.append(f"M5 — RSI croise 50 à la baisse ({rsi_now:.1f}) avec MACD < 0 [+15]")
         elif macro_dir == "BUY" and macd_line_m5 > 0:
             macd_score = 8
             met.append(f"M5 — MACD positif (pas de croisement) [+8]")

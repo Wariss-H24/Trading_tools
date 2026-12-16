@@ -17,13 +17,14 @@ C'est exactement ce que fait cet assistant. Automatiquement. En temps réel.
 
 ## Ce que l'assistant analyse à chaque tick
 
-### 1. Analyse multi-timeframe simultanée (4 TF)
+### 1. Analyse multi-timeframe simultanée (5 TF)
 
-À chaque prix reçu, l'assistant analyse **4 timeframes en parallèle** :
+Jusqu'à une fois par seconde (et à chaque clôture de bougie), l'assistant analyse **5 timeframes en parallèle** :
 
 | Timeframe | Rôle | Poids |
 |-----------|------|-------|
 | 1h | Direction macro — tendance de fond | 4 |
+| 30min | Structure intermédiaire | 3 |
 | 15min | Zone d'entrée — structure principale | 3 |
 | 5min | Timing — déclencheur | 2 |
 | 1min | Confirmation immédiate | 1 |
@@ -38,7 +39,7 @@ Sur chaque timeframe, 8 indicateurs sont calculés :
 - **ADX 14** — force de la tendance (filtre les marchés en range)
 - **FVG** — Fair Value Gaps (zones d'imbalance Smart Money)
 
-Un signal BUY sur M1 qui contredit H1 est **automatiquement bloqué**. L'assistant n'émet un signal que quand au moins 3 timeframes sur 4 sont alignés dans la même direction.
+Un signal BUY sur M1 qui contredit H1 est **automatiquement bloqué**. L'assistant n'émet un signal que quand au moins 3 timeframes sont alignés dans la même direction.
 
 ---
 
@@ -56,32 +57,31 @@ Si la volatilité est extrême → aucune entrée possible, peu importe les indi
 
 ---
 
-### 3. Les 4 stratégies en parallèle
+### 3. Le consensus de 6 stratégies
 
-L'assistant ne se base pas sur une seule stratégie. Il en lance **4 simultanément** et cherche un consensus :
+L'assistant ne se base pas sur une seule stratégie. Il en évalue **6** et exige qu'au moins **3 soient d'accord** :
 
-**Stratégie 1 — Trend + Pullback** (seuil ≥ 80/100)
-Entrer dans le sens de la tendance après un repli sur EMA.
-Conditions : tendance EMA50/200 confirmée + pullback sur EMA20/50 (tolérance 0.5×ATR) + bougie de confirmation + RSI favorable.
+| Stratégie | Seuil | Idée |
+|-----------|-------|------|
+| **Trend + Pullback** | 80 | Entrer dans le sens de la tendance (EMA50/200, ADX ≥ 20) après un repli sur l'EMA20, sur une bougie de rejet, un engulfing ou la cassure d'une inside bar |
+| **Breakout + Retest** | 85 | Un niveau clé H4 ou H1 est cassé, le prix revient le tester, une bougie de rejet confirme |
+| **Multi-TF H1/M15/M5** | 70 | Tendance H1 + zone d'entrée M15 + déclencheur M5 (croisement MACD, engulfing, RSI qui franchit 50) |
+| **Cassure de volatilité** | 80 | Après une compression, le prix clôture hors du canal Donchian 20 et l'ATR s'élargit |
+| **Smart Money (SMC)** | 80 | Balayage de liquidité, cassure de structure (BOS/CHoCH), puis retour dans le FVG ou l'order block |
+| **P2dro** | 75 | Pin bar + ligne de tendance + divergence RSI — **désactivée par défaut**, réactivable pour comparer |
 
-**Stratégie 2 — Breakout + Retest** (seuil ≥ 85/100)
-Cassure d'un niveau clé, retour pour le tester, puis reprise.
-Conditions : cassure validée > 0.2×ATR + retest ±0.6×ATR + bougie de confirmation + mouvement non épuisé (< 2×ATR).
+Les idées qui se recoupaient ont été fusionnées pour ne pas compter deux fois le même signal.
 
-**Stratégie 3 — Multi-TF H1/M15/M5** (seuil ≥ 70/100)
-Alignement de 3 timeframes : tendance H1 + zone d'entrée M15 + déclencheur M5 (MACD croise + engulfing).
-
-**Stratégie 4 — P2dro** (seuil ≥ 75/100) — méthode prioritaire
-Pin Bar sur niveau clé + divergence RSI + ligne de tendance H1/M30.
-Cette stratégie compte **double** dans le consensus car elle est la plus précise.
-
-**Règle de consensus** : minimum 3/4 stratégies doivent être d'accord.
-Si P2dro est actif + 1 autre stratégie → signal valide (P2dro compte double).
+**Règle de consensus** (réglable dans **Paramètres → Stratégies**) :
+- au moins **3 stratégies** activées d'accord, avec la majorité pondérée ;
+- score final = moyenne pondérée (+5 si 3 d'accord, +8 si 4 ou plus), qui doit atteindre **80** ;
+- chaque stratégie a un **poids** (×0,5 à ×3) et peut être ignorée (3 au minimum restent actives) ;
+- **mode strict** : sans ce consensus, aucun signal, même si les timeframes votent dans un sens.
 
 **Filtres anti-faux signaux** :
 - Range trop étroit (< 1.5×ATR) → marché sans direction → signal bloqué
 - Dernière bougie M15 > 2×ATR → mouvement épuisé → signal bloqué
-- Stratégies 1 et 3 en contradiction → pénalité -10 pts
+- Trend+Pullback et Multi-TF en contradiction → pénalité -10 pts
 
 ---
 
@@ -126,7 +126,7 @@ Ces zones agissent comme des aimants — le prix tend à y revenir avant de repr
 
 **Le problème** : sans verrou, le signal change toutes les 24 secondes (bruit du marché).
 
-**La solution** : le signal est verrouillé à la clôture d'une bougie M15 et ne change pas avant la prochaine.
+**La solution** : dès qu'un signal est confirmé, il est verrouillé et ne change pas avant la prochaine bougie M15 (sauf invalidation).
 
 ```
 10h00:00  Bougie M15 clôture  →  Analyse complète  →  Signal BUY verrouillé 15min
@@ -173,17 +173,17 @@ Calculée selon 3 critères :
 
 | Alignement MTF | Mise max |
 |---------------|---------|
-| 4/4 TF alignés | 3% du capital |
-| 3/4 TF alignés | 2% du capital |
-| 2/4 TF alignés | 1% du capital |
-| < 2/4 TF | 0$ — ne pas entrer |
+| 4 ou 5 TF alignés | 3% du capital |
+| 3 TF alignés | 2% du capital |
+| 2 TF alignés | 1% du capital |
+| < 2 TF | 0$ — ne pas entrer |
 
 La mise est ensuite modulée par la confiance :
 - Confiance 60% → 50% du plafond
 - Confiance 80% → 75% du plafond
 - Confiance 100% → 100% du plafond
 
-**Exemple concret** : capital 500$, 3/4 TF alignés, confiance 80%
+**Exemple concret** : capital 500$, 3 TF alignés, confiance 80%
 → Plafond = 2% × 500$ = 10$ → Mise = 10$ × 75% = **7.50$**
 
 ### Risk/Reward
@@ -234,7 +234,9 @@ Pour chaque niveau, l'assistant simule la confiance estimée si le prix y arrive
 | R_50 | 50% | Élevé | 3min – 2h |
 | R_75 | 75% | Élevé | 2min – 1h |
 | R_100 | 100% | Extrême | 1min – 30min |
+| 1HZ10V · 1HZ25V | 10–25% (1s) | Modéré | 1min – 30min |
 | 1HZ50V | 50% (1s) | Élevé | 1min – 1h |
+| 1HZ75V | 75% (1s) | Élevé | 1min – 30min |
 | 1HZ100V | 100% (1s) | Extrême | 1min – 15min |
 
 ### Boom Indices — BUY uniquement ⚡
@@ -262,11 +264,11 @@ Mouvements de ±0.1 réguliers, spread minimal. Idéal pour les stratégies de r
 
 ### Étape 1 — Ouvrir le Dashboard
 
-Sélectionne ton actif dans le sélecteur. Commence par **Volatility 50 (1s)** si tu veux un bon équilibre entre fréquence de signaux et volatilité.
+Sélectionne ton actif (sélecteur en haut ou page **Positions**). **Volatility 50 (1s)** est l'actif par défaut. La page **Scanner** te montre en un coup d'œil quels actifs sont en tendance.
 
-### Étape 2 — Définir ton capital
+### Étape 2 — Régler ton capital et tes stratégies
 
-Entre ton capital dans "Capital Settings". L'assistant affiche immédiatement les mises à 1%, 2% et 3% pour que tu visualises les montants réels.
+Entre ton capital (page **Positions**) : l'assistant affiche les mises à 1%, 2% et 3%. Dans **Paramètres → Stratégies**, garde les valeurs recommandées (consensus 3, score 80, mode strict) au début.
 
 ### Étape 3 — Lire la bannière de décision
 
@@ -311,12 +313,12 @@ Si la bannière passe en rouge ⚠ "Signal invalidé" → sors de ta position im
 ### Étape 6 — Utiliser le graphique
 
 Le graphique Lightweight Charts affiche :
-- Bougies OHLC en temps réel (sélecteur 1min / 5min / 15min / 1h)
+- Bougies OHLC en temps réel (sélecteur 1min / 5min / 15min / 30min / 1h — la page **Terminal** les montre tous)
 - EMA20 (bleu) et EMA50 (orange) — tendance
 - Bollinger Bands (rouge/vert pointillés) — niveaux statistiques
 - Zones FVG (violet) — zones d'imbalance Smart Money
 - Support (bleu tirets) et Résistance (orange tirets)
-- Flèche verte/rouge sur la bougie du signal
+- Niveaux d'entrée / TP / SL du plan en cours, RSI en option
 
 ---
 
@@ -334,20 +336,27 @@ Le graphique Lightweight Charts affiche :
 
 **Pas de boîte noire** : tous les calculs sont déterministes et reproductibles. EMA, RSI, MACD, ATR, ADX, FVG — des indicateurs éprouvés, pas des algorithmes opaques.
 
-**Conçu pour éviter les pertes** : les 4 gardes de sécurité (volatilité extrême, structure contradictoire, scorer bloqué, confirmation échouée) bloquent les entrées risquées avant même que tu les voies.
+**Conçu pour éviter les entrées hasardeuses** : les gardes de sécurité (volatilité extrême, structure contradictoire, stratégies bloquées, consensus insuffisant, confirmation échouée) bloquent les entrées risquées avant même que tu les voies.
+
+**Mesuré, pas promis** : chaque signal est enregistré dans un **journal** avec un trade « contrôle » inverse, et un **backtester** rejoue l'historique. C'est la seule façon honnête de savoir si le système bat le hasard.
 
 **Adapté aux Synthetic Indices** : les seuils de volatilité, les facteurs TP/SL et les durées sont calibrés spécifiquement pour les indices synthétiques Deriv — pas des paramètres génériques copiés du forex.
 
+### Ce que disent les mesures aujourd'hui
+
+Sur Volatility 50 (1s), environ 44 jours d'historique, **aucune stratégie seule ni aucun consensus ne bat nettement le hasard**. Les indices synthétiques Deriv sont générés aléatoirement : il est normal qu'un avantage technique y soit très difficile à trouver. Avec les réglages par défaut (3 stratégies d'accord, score 80), les signaux sont **extrêmement rares** : c'est voulu, mais cela veut aussi dire que l'assistant restera souvent sur « Ne rien faire ».
+
 ---
 
-## Règles d'or pour être rentable
+## Règles d'or pour limiter les pertes
 
 1. **Ne jamais entrer si la confiance est < 70%** — attends le prochain signal
-2. **Toujours respecter le Stop Loss** — ne jamais le déplacer
-3. **Boom = BUY uniquement, Crash = SELL uniquement** — jamais l'inverse
-4. **Maximum 3% du capital par trade** — même si tu es très confiant
-5. **Arrêter après 2 SL consécutifs** — le marché n'est pas dans ta direction, attendre
-6. **Ne pas trader en volatilité extrême** — l'assistant bloque automatiquement, fais confiance
+2. **Consulter la page Historique** : tant que les signaux ne battent pas leur contrôle, rester en démo
+3. **Toujours respecter le Stop Loss** — ne jamais le déplacer
+4. **Boom = BUY uniquement, Crash = SELL uniquement** — jamais l'inverse
+5. **Maximum 3% du capital par trade** — même si tu es très confiant
+6. **Arrêter après 2 SL consécutifs** — le marché n'est pas dans ta direction, attendre
+7. **Ne pas trader en volatilité extrême** — l'assistant bloque automatiquement, fais confiance
 
 ---
 
@@ -365,6 +374,7 @@ python run.py
 # Frontend
 cd frontend
 npm install
+copy .env.example .env.local
 npm run dev
 # → http://localhost:5173
 ```

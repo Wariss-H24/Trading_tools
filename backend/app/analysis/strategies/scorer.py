@@ -4,17 +4,22 @@ Orchestrateur des 4 stratégies + filtres anti-faux signaux.
 Le consensus (stratégies activées, poids, nombre minimum d'accords, score
 minimum) est réglable : voir strategies/config.py.
 
-Stratégies :
-  1. Trend + Pullback   (seuil ≥ 80)
-  2. Breakout + Retest  (seuil ≥ 85)
-  3. Multi-TF H1/M15/M5 (seuil ≥ 70)
-  4. P2dro — Pin Bar + Ligne de tendance + Divergence RSI (seuil ≥ 75)
+Stratégies (familles distinctes, sans doublon) :
+  1. Trend + Pullback v2   — repli EMA20/50 + ADX + rejet (seuil ≥ 80)
+  2. Breakout + Retest v2  — niveaux H1/H4 + retest (seuil ≥ 85)
+  3. Multi-TF H1/M15/M5    — + momentum RSI 50 / MACD (seuil ≥ 70)
+  4. Cassure de volatilité — Donchian 20 + ATR (seuil ≥ 75)
+  5. Smart Money (SMC)     — liquidité → BOS/CHoCH → FVG/OB (seuil ≥ 75)
+  6. P2dro — Pin Bar + ligne de tendance + divergence RSI (seuil ≥ 75),
+     désactivée par défaut en attendant la comparaison au backtest
 """
 
 from dataclasses import dataclass, field
 from typing import Optional
 
-from app.analysis.strategies import trend_pullback, breakout_retest, multi_tf, p2dro
+from app.analysis.strategies import (
+    trend_pullback, breakout_retest, multi_tf, p2dro, volatility_breakout, smc,
+)
 from app.analysis.strategies.base import StrategySignal, score_label
 from app.analysis.strategies.config import StrategyConfig, get_config
 
@@ -25,6 +30,8 @@ class ScorerResult:
     breakout_retest: StrategySignal
     multi_timeframe: StrategySignal
     p2dro: StrategySignal
+    volatility_breakout: StrategySignal
+    smc: StrategySignal
 
     final_direction: str
     final_score: int
@@ -45,6 +52,8 @@ class ScorerResult:
                 "trend_pullback":  self.trend_pullback.to_dict(),
                 "breakout_retest": self.breakout_retest.to_dict(),
                 "multi_timeframe": self.multi_timeframe.to_dict(),
+                "volatility_breakout": self.volatility_breakout.to_dict(),
+                "smc":             self.smc.to_dict(),
                 "p2dro":           self.p2dro.to_dict(),
             },
             "consensus": {
@@ -122,7 +131,7 @@ def run_all(
         closes=closes_m15, opens=opens_m15,
         highs=highs_m15, lows=lows_m15,
         ema20=ema20_m15, ema50=ema50_m15, ema200=ema200_m15,
-        rsi14=rsi_m15, atr=atr_m15,
+        rsi14=rsi_m15, atr=atr_m15, adx=adx_m15,
     )
 
     # ── Stratégie 2 : Breakout + Retest ──
@@ -130,6 +139,17 @@ def run_all(
         closes=closes_m15, opens=opens_m15,
         highs=highs_m15, lows=lows_m15,
         atr=atr_m15, atr_mean=atr_mean_m15,
+        opens_h1=opens_h1, highs_h1=highs_h1, lows_h1=lows_h1, closes_h1=closes_h1,
+    )
+
+    # ── Stratégie : Cassure de volatilité (Donchian + ATR) ──
+    sig5 = volatility_breakout.run(
+        opens=opens_m15, highs=highs_m15, lows=lows_m15, closes=closes_m15,
+    )
+
+    # ── Stratégie : Smart Money Concepts ──
+    sig6 = smc.run(
+        opens=opens_m15, highs=highs_m15, lows=lows_m15, closes=closes_m15,
     )
 
     # ── Stratégie 3 : Multi-TF ──
@@ -166,7 +186,8 @@ def run_all(
     cfg = config or get_config()
     named = {
         "trend_pullback": sig1, "breakout_retest": sig2,
-        "multi_timeframe": sig3, "p2dro": sig4,
+        "multi_timeframe": sig3, "volatility_breakout": sig5,
+        "smc": sig6, "p2dro": sig4,
     }
     considered = [(k, s) for k, s in named.items() if cfg.enabled.get(k, True)]
     n_enabled  = len(considered)
@@ -201,9 +222,9 @@ def run_all(
 
     # Bonus de concordance
     if final_dir != "NEUTRAL":
-        if agree == 4:
+        if agree >= 4:
             avg_score = min(avg_score + 8, 100)
-            filters_passed.append("4/4 stratégies concordent (+8 bonus)")
+            filters_passed.append(f"{agree} stratégies concordent (+8 bonus)")
         elif agree == 3:
             avg_score = min(avg_score + 5, 100)
             filters_passed.append("3 stratégies concordent (+5 bonus)")
@@ -299,6 +320,8 @@ def run_all(
         breakout_retest=sig2,
         multi_timeframe=sig3,
         p2dro=sig4,
+        volatility_breakout=sig5,
+        smc=sig6,
         final_direction=final_dir,
         final_score=avg_score,
         final_label=final_label,

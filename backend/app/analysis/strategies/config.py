@@ -8,11 +8,14 @@ d'accord ni sous un score de 75. Le but est d'avoir peu de signaux, mais fiables
 
 from dataclasses import dataclass, field, asdict
 
-STRATEGY_KEYS = ("trend_pullback", "breakout_retest", "multi_timeframe", "p2dro")
+STRATEGY_KEYS = (
+    "trend_pullback", "breakout_retest", "multi_timeframe",
+    "volatility_breakout", "smc", "p2dro",
+)
 
 # Bornes appliquées côté serveur (le frontend applique les mêmes)
 MIN_CONSENSUS_FLOOR = 3
-MIN_CONSENSUS_MAX = 4
+MIN_CONSENSUS_MAX = len(STRATEGY_KEYS)
 MIN_SCORE_FLOOR = 75
 MIN_SCORE_MAX = 95
 WEIGHT_MIN = 0.5
@@ -22,16 +25,14 @@ WEIGHT_MAX = 3.0
 @dataclass
 class StrategyConfig:
     # Stratégie prise en compte ou ignorée
+    # P2dro désactivée par défaut : remplacée par SMC / Cassure de volatilité,
+    # réactivable pour comparaison.
     enabled: dict[str, bool] = field(
-        default_factory=lambda: {k: True for k in STRATEGY_KEYS}
+        default_factory=lambda: {k: k != "p2dro" for k in STRATEGY_KEYS}
     )
     # Poids dans la moyenne du score et dans le vote de direction.
-    # P2dro garde un poids double, comme avant (méthode prioritaire).
     weights: dict[str, float] = field(
-        default_factory=lambda: {
-            "trend_pullback": 1.0, "breakout_retest": 1.0,
-            "multi_timeframe": 1.0, "p2dro": 2.0,
-        }
+        default_factory=lambda: {k: 1.0 for k in STRATEGY_KEYS}
     )
     # Nombre minimum de stratégies actives et d'accord (vrai décompte, sans bonus)
     min_consensus: int = 3

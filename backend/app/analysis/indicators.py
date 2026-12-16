@@ -671,7 +671,7 @@ def recommended_stake(
     signal_type: str,
     confidence: int,
     regime: str,
-    mtf_alignment: int,  # 0-4 : nombre de TF alignés
+    mtf_alignment: int,  # 0-5 : nombre de TF alignés (1min, 5min, 15min, 30min, 1h)
 ) -> dict:
     """
     Calcule la mise recommandée.
@@ -680,9 +680,9 @@ def recommended_stake(
     - Marché instable → 0$ (ne pas trader)
     - Signal NEUTRAL/WAIT → 0$
     - BUY/SELL :
-        Alignment 4/4 : jusqu'à 3% du capital
-        Alignment 3/4 : jusqu'à 2%
-        Alignment 2/4 : jusqu'à 1%
+        4 ou 5 TF alignés : jusqu'à 3% du capital
+        3 TF alignés      : jusqu'à 2%
+        2 TF alignés      : jusqu'à 1%
         Alignment < 2 : 0$
       × modulé par confiance (60→100% → 50→100% du plafond)
     """
@@ -708,12 +708,13 @@ def recommended_stake(
             "enter_now": False,
         }
 
-    cap = {4: 3.0, 3: 2.0, 2: 1.0}.get(mtf_alignment, 0.0)
+    # ≥ 4 : avec 5 TF, l'alignement complet (5/5) donnait auparavant un plafond de 0 %
+    cap = 3.0 if mtf_alignment >= 4 else {3: 2.0, 2: 1.0}.get(mtf_alignment, 0.0)
     conf_ratio = max(0.0, min(1.0, (confidence - 60) / 40))
     pct = round(cap * (0.5 + 0.5 * conf_ratio), 2)
     amount = round(max(0.35, base_amount * pct / 100), 2)
 
-    align_label = f"{mtf_alignment}/4 timeframes alignés"
+    align_label = f"{mtf_alignment} timeframes alignés"
     return {
         "amount": amount,
         "pct_of_capital": pct,

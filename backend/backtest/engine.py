@@ -247,6 +247,8 @@ def _analyze_snapshot(
         "trend_pullback":  strategies.trend_pullback.active,
         "breakout_retest": strategies.breakout_retest.active,
         "multi_timeframe": strategies.multi_timeframe.active,
+        "volatility_breakout": strategies.volatility_breakout.active,
+        "smc":             strategies.smc.active,
         "p2dro":           strategies.p2dro.active,
     }
 
