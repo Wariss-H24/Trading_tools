@@ -3,7 +3,7 @@
  */
 import { useMarketStore, type PendingOrder } from '../store/marketStore'
 import { useSettings } from '../store/settingsStore'
-import { IconArrowDown, IconArrowUp, IconBell, IconCheck, IconClock, IconPin } from './Icon'
+import { IconArrowDown, IconArrowUp, IconBell, IconCheck, IconClock, IconPin, IconShieldAlert } from './Icon'
 
 function ConfidenceBar({ value, label }: { value: number; label: string }) {
   const minScore = useSettings(s => s.strategies.min_score)
@@ -33,6 +33,7 @@ function OrderCard({ order }: { order: PendingOrder }) {
   const dirBg      = isBuy ? 'rgba(78,222,163,0.15)'  : 'rgba(239,68,68,0.15)'
   const dirBorder  = isBuy ? 'rgba(78,222,163,0.35)'  : 'rgba(239,68,68,0.35)'
   const cardBorder = order.proximity_alert ? 'rgba(251,191,36,0.35)' : 'rgba(255,255,255,0.08)'
+  const against    = order.conditions_against ?? []
 
   return (
     <div className="rounded-2xl p-5 space-y-4" style={{ background: '#161b22', border: `1px solid ${cardBorder}` }}>
@@ -99,23 +100,42 @@ function OrderCard({ order }: { order: PendingOrder }) {
       </div>
 
       {/* ── Row 3 : conditions | rationale ── */}
-      {(order.conditions_at_target.length > 0 || order.rationale) && (
+      {(order.conditions_at_target.length > 0 || against.length > 0 || order.rationale) && (
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-3 border-t border-white/[0.05]">
 
-          {/* Conditions */}
-          {order.conditions_at_target.length > 0 && (
-            <div>
-              <p className="text-[10px] font-bold tracking-[0.12em] uppercase mb-2" style={{ color: '#3c4a42' }}>
-                Conditions à ce niveau :
-              </p>
-              <ul className="space-y-1.5">
-                {order.conditions_at_target.map((c, i) => (
-                  <li key={i} className="flex items-start gap-2">
-                    <span className="shrink-0 mt-0.5" style={{ color: dirColor }}><IconCheck size={13} /></span>
-                    <span className="text-zinc-300 text-xs leading-snug">{c}</span>
-                  </li>
-                ))}
-              </ul>
+          {/* Conditions pour / contre */}
+          {(order.conditions_at_target.length > 0 || against.length > 0) && (
+            <div className="space-y-3">
+              {order.conditions_at_target.length > 0 && (
+                <div>
+                  <p className="text-[10px] font-bold tracking-[0.12em] uppercase mb-2" style={{ color: '#3c4a42' }}>
+                    Conditions à ce niveau :
+                  </p>
+                  <ul className="space-y-1.5">
+                    {order.conditions_at_target.map((c, i) => (
+                      <li key={i} className="flex items-start gap-2">
+                        <span className="shrink-0 mt-0.5" style={{ color: dirColor }}><IconCheck size={13} /></span>
+                        <span className="text-zinc-300 text-xs leading-snug">{c}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              {against.length > 0 && (
+                <div>
+                  <p className="text-[10px] font-bold tracking-[0.12em] uppercase mb-2" style={{ color: '#3c4a42' }}>
+                    Points de vigilance :
+                  </p>
+                  <ul className="space-y-1.5">
+                    {against.map((c, i) => (
+                      <li key={i} className="flex items-start gap-2">
+                        <span className="shrink-0 mt-0.5 text-amber-400"><IconShieldAlert size={13} /></span>
+                        <span className="text-zinc-400 text-xs leading-snug">{c}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
             </div>
           )}
 
@@ -163,7 +183,13 @@ export function PendingOrdersCard() {
     return (
       <div className="surface-solid px-5 py-4 flex items-center gap-3 text-zinc-500">
         <IconClock size={15} />
-        <p className="text-sm">Calcul des niveaux optimaux en cours...</p>
+        <p className="text-sm">
+          {analysis && signal?.label?.startsWith('Volatilité extrême')
+            ? 'Volatilité extrême — aucun prix cible proposé tant que le marché ne se calme pas.'
+            : analysis
+            ? <>Aucun prix cible n'atteint ton score minimum (<span className="text-amber-400 font-bold">{minScore}%</span>) pour l'instant — mieux vaut patienter.</>
+            : 'Calcul des niveaux optimaux en cours...'}
+        </p>
       </div>
     )
   }
@@ -210,6 +236,7 @@ export function PendingOrdersCard() {
       <div className="px-5 py-3 border-t border-white/[0.06] text-center">
         <p className="text-zinc-500 text-[12px]">
           Ces niveaux sont calculés à partir des supports, résistances, Fibonacci et Bollinger Bands.
+          La confiance estimée compte les arguments pour et retire les arguments contre.
           L'alerte « Proche » s'active quand le prix est à moins de{' '}
           <span className="text-emerald-400 font-bold">{proximityLabel}</span>{' '}
           du niveau cible{proximityPoints ? <> (≈ {proximityPoints} sur cet actif)</> : null}

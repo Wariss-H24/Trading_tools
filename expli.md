@@ -222,6 +222,28 @@ Pour chaque niveau, l'assistant simule la confiance estimée si le prix y arrive
 **Exemple** : prix actuel 90.42, signal faible BUY 55%
 → "Attendre que le prix recule vers 90.18 (0,27 %, ≈ 0,8 ATR plus bas). Ce niveau est un EMA50 — zone de rebond probable."
 
+### Comment est calculée la confiance estimée
+
+La confiance affichée sur chaque prix cible est un **indice de confluence** : elle compte les arguments qui seraient réunis si le prix atteignait ce niveau, et **retire les arguments contre**.
+
+| Argument | Pour | Contre |
+|---|---|---|
+| Niveau sur l'EMA20 (ou l'EMA50) | +2 | — |
+| Niveau sur le support (BUY) / la résistance (SELL) | +2 | −2 si c'est l'inverse (BUY collé à une résistance, SELL collé à un support) |
+| Niveau sur la bande de Bollinger basse (BUY) / haute (SELL) | +1 | — |
+| Fibonacci 38,2 / 50 / 61,8 % (zone de retracement clé) | +1 | — |
+| RSI projeté au niveau (BUY : < 40 → +2, < 50 → +1) | +1 / +2 | BUY : > 60 → −1, > 70 → −2 (miroir pour SELL) |
+| MACD dans le sens du trade | +1 | −1 s'il est contraire |
+| Tendance M15 (EMA20 au-dessus de l'EMA50 pour un BUY) | +1 | −1 à contre-tendance |
+
+Le RSI projeté tient compte de la distance en ATR (environ 4 points de RSI par ATR parcouru).
+
+**Confiance = points nets ÷ 6 × 100**, plafonnée à 95 %. 6 points nets correspondent à un niveau très solide, par exemple support + EMA20 + MACD + tendance alignée. Seuls les niveaux qui atteignent ton score minimum sont affichés. Les arguments contre apparaissent sur la carte sous **« Points de vigilance »**. Quand aucun niveau n'atteint le seuil, la carte l'indique : mieux vaut patienter.
+
+Avant cette correction, le calcul ne comptait que les arguments pour, si bien que tous les niveaux affichaient 95 %. Comparaison du 16/12/2026 sur les 17 actifs (vraies bougies M15, côté de la tendance) : les scores s'étalent maintenant de 17 à 95 %, et 26 cibles restent au-dessus de 80 % (au moins une sur 13 actifs). Les cibles faibles disparaissent, et la notification « Niveau proche » ne concerne plus que des niveaux solides.
+
+Ce chiffre reste une estimation, pas une probabilité mesurée : il ne garantit pas que le prix rebondira sur le niveau.
+
 ### Les distances sont mesurées en ATR
 
 Toutes les distances des prix cibles sont mesurées en **ATR M15**, c'est-à-dire le mouvement moyen d'une bougie de 15 minutes **sur l'actif suivi**. Avant, elles étaient en pourcentage du prix (0,3 %), mais un même pourcentage ne veut pas dire la même chose d'un actif à l'autre. Mesures du 16/12/2026 sur les vraies bougies M15 :

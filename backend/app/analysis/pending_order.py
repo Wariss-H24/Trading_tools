@@ -12,7 +12,8 @@ au moins le score minimum de confiance, basé sur :
   5. Score de qualité de chaque niveau candidat
 
 Pour chaque candidat on estime la confiance simulée :
-  → Si le prix atteint ce niveau, combien de conditions seront remplies ?
+  → Si le prix atteint ce niveau, quels arguments pour / contre seront réunis ?
+  → Points nets rapportés à REFERENCE_POINTS (voir plus bas), plafond 95 %.
   → On garde seulement ceux qui atteindraient le score minimum
     (réglé dans les Paramètres, 70 par défaut si non fourni).
 
@@ -22,7 +23,7 @@ Volatility 100 mais 4,7 ATR sur Step Index. En ATR, la même règle a le même
 sens sur tous les actifs. Sans ATR disponible, on retombe sur les anciens %.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Optional
 
 
@@ -52,7 +53,8 @@ class PendingOrder:
     level_label: str           # ex : "Support 5min" / "Fibo 61.8%"
     rationale: str             # explication en français
     proximity_alert: bool      # True si prix à moins de `proximity_distance` du niveau
-    conditions_at_target: list[str]  # conditions qui seront remplies à ce niveau
+    conditions_at_target: list[str]  # arguments POUR à ce niveau
+    conditions_against: list[str] = field(default_factory=list)  # arguments CONTRE
     distance_atr: Optional[float] = None   # distance exprimée en ATR M15
     proximity_distance: float = 0.0        # distance (en points) qui déclenche l'alerte
     proximity_atr: Optional[float] = None  # même seuil en ATR (None si repli en %)
@@ -70,6 +72,7 @@ class PendingOrder:
             "rationale": self.rationale,
             "proximity_alert": self.proximity_alert,
             "conditions_at_target": self.conditions_at_target,
+            "conditions_against": self.conditions_against,
             "distance_atr": None if self.distance_atr is None else round(self.distance_atr, 2),
             "proximity_distance": round(self.proximity_distance, 4),
             "proximity_atr": self.proximity_atr,
@@ -91,6 +94,19 @@ def _fibonacci_levels(
     }
 
 
+# ── Score de confiance estimée ──
+# On additionne les arguments POUR (confluence au niveau, RSI, MACD, tendance)
+# et on retranche les arguments CONTRE, puis on rapporte le total net à
+# REFERENCE_POINTS = un niveau très solide (ex. support + EMA20 + MACD
+# + tendance alignée = 6 points). Confiance = net / référence × 100, entre 0 et 95.
+# Ce n'est pas une probabilité mesurée : c'est un indice de confluence.
+REFERENCE_POINTS = 6
+MAX_ESTIMATED_CONFIDENCE = 95
+# Variation de RSI14 (M15) pour un déplacement de 1 ATR : ~4 points
+RSI_POINTS_PER_ATR = 4.0
+FIB_KEY_LEVELS = ("38.2%", "50.0%", "61.8%")
+
+
 def _estimate_confidence_at_price(
     target: float,
     direction: int,         # +1 BUY, -1 SELL
@@ -104,63 +120,96 @@ def _estimate_confidence_at_price(
     support: Optional[float],
     resistance: Optional[float],
     atr: Optional[float],
-) -> tuple[int, list[str]]:
+    level_label: str = "",
+) -> tuple[int, list[str], list[str]]:
     """
     Simule la confiance si le prix atteint `target`.
-    Retourne (confiance_estimée, liste_conditions).
+    Retourne (confiance_estimée, arguments_pour, arguments_contre).
     """
-    bull = 0
-    bear = 0
-    conditions = []
+    points = 0
+    pros: list[str] = []
+    cons: list[str] = []
+    buy = direction == 1
 
     # Tolérance « le prix est sur ce niveau » : en ATR, sinon en % du prix
     tol = atr * LEVEL_TOL_ATR if atr else current_price * _FALLBACK_TOL_PCT
     tol50 = atr * LEVEL_TOL_ATR_EMA50 if atr else current_price * _FALLBACK_TOL_PCT_EMA50
 
-    # EMA : si le prix recule vers EMA20/50, c'est un niveau de rebond
-    if direction == 1:  # BUY
-        if ema20 and abs(target - ema20) < tol:
-            bull += 2; conditions.append(f"Prix sur EMA20 ({ema20:.2f}) — zone de rebond")
-        elif ema50 and abs(target - ema50) < tol50:
-            bull += 2; conditions.append(f"Prix sur EMA50 ({ema50:.2f}) — support dynamique")
-        if support and abs(target - support) < tol:
-            bull += 2; conditions.append(f"Prix au support clé ({support:.2f})")
-        if bb_lower and abs(target - bb_lower) < tol:
-            bull += 1; conditions.append(f"Prix sur BB basse ({bb_lower:.2f}) — rebond statistique")
-        # RSI : si le prix baisse vers ce niveau, RSI sera plus bas → favorable pour BUY
-        if rsi14:
-            proj_rsi = max(20, rsi14 - (current_price - target) / current_price * 200)
+    # ── 1. Confluence au niveau cible (plusieurs niveaux au même endroit) ──
+    if ema20 and abs(target - ema20) < tol:
+        points += 2
+        pros.append(f"Prix sur EMA20 ({ema20:.2f}) — zone de {'rebond' if buy else 'rejet'}")
+    elif ema50 and abs(target - ema50) < tol50:
+        points += 2
+        pros.append(f"Prix sur EMA50 ({ema50:.2f}) — {'support' if buy else 'résistance'} dynamique")
+
+    key_level = support if buy else resistance
+    if key_level and abs(target - key_level) < tol:
+        points += 2
+        pros.append(f"Prix {'au support' if buy else 'à la résistance'} clé ({key_level:.2f})")
+
+    band = bb_lower if buy else bb_upper
+    if band and abs(target - band) < tol:
+        points += 1
+        pros.append(f"Prix sur BB {'basse' if buy else 'haute'} ({band:.2f}) — "
+                    f"{'rebond' if buy else 'rejet'} statistique")
+
+    if any(f"Fibo {k}" == level_label for k in FIB_KEY_LEVELS):
+        points += 1
+        pros.append(f"{level_label} — zone de retracement clé")
+
+    # Niveau opposé collé à la cible : un BUY sur une résistance (ou l'inverse)
+    opposite = resistance if buy else support
+    if opposite and abs(target - opposite) < tol:
+        points -= 2
+        cons.append(f"{'Résistance' if buy else 'Support'} au même niveau ({opposite:.2f}) — "
+                    f"le prix peut {'buter' if buy else 'rebondir'} dessus")
+
+    # ── 2. RSI projeté au niveau cible ──
+    if rsi14:
+        dist = target - current_price  # < 0 pour un BUY (prix doit baisser)
+        if atr:
+            proj_rsi = rsi14 + dist / atr * RSI_POINTS_PER_ATR
+        else:
+            proj_rsi = rsi14 + dist / current_price * 200
+        proj_rsi = max(15.0, min(85.0, proj_rsi))
+        if buy:
             if proj_rsi < 40:
-                bull += 2; conditions.append(f"RSI projeté ~{proj_rsi:.0f} (survendu à ce niveau)")
+                points += 2; pros.append(f"RSI projeté ~{proj_rsi:.0f} (survendu à ce niveau)")
             elif proj_rsi < 50:
-                bull += 1; conditions.append(f"RSI projeté ~{proj_rsi:.0f} (haussier potentiel)")
-        if macd_line and macd_line > 0:
-            bull += 1; conditions.append("MACD reste positif")
+                points += 1; pros.append(f"RSI projeté ~{proj_rsi:.0f} (haussier potentiel)")
+            elif proj_rsi > 70:
+                points -= 2; cons.append(f"RSI projeté ~{proj_rsi:.0f} — encore suracheté à ce niveau")
+            elif proj_rsi > 60:
+                points -= 1; cons.append(f"RSI projeté ~{proj_rsi:.0f} — élevé pour un achat")
+        else:
+            if proj_rsi > 60:
+                points += 2; pros.append(f"RSI projeté ~{proj_rsi:.0f} (suracheté à ce niveau)")
+            elif proj_rsi > 50:
+                points += 1; pros.append(f"RSI projeté ~{proj_rsi:.0f} (baissier potentiel)")
+            elif proj_rsi < 30:
+                points -= 2; cons.append(f"RSI projeté ~{proj_rsi:.0f} — encore survendu à ce niveau")
+            elif proj_rsi < 40:
+                points -= 1; cons.append(f"RSI projeté ~{proj_rsi:.0f} — bas pour une vente")
 
-    else:  # SELL
-        if ema20 and abs(target - ema20) < tol:
-            bear += 2; conditions.append(f"Prix sur EMA20 ({ema20:.2f}) — zone de rejet")
-        elif ema50 and abs(target - ema50) < tol50:
-            bear += 2; conditions.append(f"Prix sur EMA50 ({ema50:.2f}) — résistance dynamique")
-        if resistance and abs(target - resistance) < tol:
-            bear += 2; conditions.append(f"Prix à la résistance clé ({resistance:.2f})")
-        if bb_upper and abs(target - bb_upper) < tol:
-            bear += 1; conditions.append(f"Prix sur BB haute ({bb_upper:.2f}) — rejet statistique")
-        if rsi14:
-            proj_rsi = min(80, rsi14 + (target - current_price) / current_price * 200)
-            if proj_rsi > 65:
-                bear += 2; conditions.append(f"RSI projeté ~{proj_rsi:.0f} (suracheté à ce niveau)")
-            elif proj_rsi > 55:
-                bear += 1; conditions.append(f"RSI projeté ~{proj_rsi:.0f} (baissier potentiel)")
-        if macd_line and macd_line < 0:
-            bear += 1; conditions.append("MACD reste négatif")
+    # ── 3. MACD ──
+    if macd_line:
+        if (macd_line > 0) == buy:
+            points += 1; pros.append(f"MACD {'positif' if buy else 'négatif'} — momentum dans le sens")
+        else:
+            points -= 1; cons.append(f"MACD {'négatif' if buy else 'positif'} — momentum contraire")
 
-    total = bull + bear if direction == 1 else bear + bull
-    dominant = bull if direction == 1 else bear
-    if total == 0:
-        return 0, conditions
-    conf = min(int((dominant / total) * 100), 95)
-    return conf, conditions
+    # ── 4. Tendance de fond M15 (EMA20 vs EMA50) ──
+    if ema20 and ema50 and ema20 != ema50:
+        if (ema20 > ema50) == buy:
+            points += 1; pros.append(f"Tendance M15 {'haussière' if buy else 'baissière'} (EMA20 {'>' if buy else '<'} EMA50)")
+        else:
+            points -= 1; cons.append(f"Tendance M15 {'baissière' if buy else 'haussière'} — entrée à contre-tendance")
+
+    if points <= 0:
+        return 0, pros, cons
+    conf = min(round(points / REFERENCE_POINTS * 100), MAX_ESTIMATED_CONFIDENCE)
+    return conf, pros, cons
 
 
 def compute_pending_orders(
@@ -250,7 +299,7 @@ def compute_pending_orders(
             if dir_val == -1 and target_price <= current_price * 0.999:
                 continue  # niveau trop bas pour un SELL en attente
 
-            est_conf, conditions = _estimate_confidence_at_price(
+            est_conf, conditions, against = _estimate_confidence_at_price(
                 target=target_price,
                 direction=dir_val,
                 current_price=current_price,
@@ -263,6 +312,7 @@ def compute_pending_orders(
                 support=support,
                 resistance=resistance,
                 atr=atr,
+                level_label=level_label,
             )
 
             # On ne garde que les niveaux ≥ seuil ET meilleurs que le signal actuel
@@ -303,6 +353,7 @@ def compute_pending_orders(
                 rationale=rationale,
                 proximity_alert=proximity,
                 conditions_at_target=conditions,
+                conditions_against=against,
                 distance_atr=dist_atr,
                 proximity_distance=proximity_dist,
                 proximity_atr=proximity_atr_used,

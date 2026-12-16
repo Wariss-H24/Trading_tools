@@ -95,6 +95,7 @@ export interface PendingOrder {
   rationale: string
   proximity_alert: boolean
   conditions_at_target: string[]
+  conditions_against?: string[]      // arguments contre (retranchés du score)
   distance_atr?: number | null       // distance en ATR M15
   proximity_distance?: number        // distance (points) qui déclenche « Proche »
   proximity_atr?: number | null      // même seuil en ATR (null = repli en %)
