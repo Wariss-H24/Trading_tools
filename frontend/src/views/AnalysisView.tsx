@@ -9,12 +9,14 @@ import { SignalCard } from '../components/SignalCard'
 import { StrategiesPanel } from '../components/StrategiesPanel'
 import { TickFeed } from '../components/TickFeed'
 import { useMarketStore } from '../store/marketStore'
+import { useSettings } from '../store/settingsStore'
 
 export function AnalysisView() {
   const analysis = useMarketStore(s => s.analysis)
+  const minScore = useSettings(s => s.strategies.min_score)
 
   const sigType = analysis?.signal.type ?? 'WAIT'
-  const signalWeak = !analysis || sigType === 'NEUTRAL' || sigType === 'WAIT' || analysis.signal.confidence < 70
+  const signalWeak = !analysis || sigType === 'NEUTRAL' || sigType === 'WAIT' || analysis.signal.confidence < minScore
 
   return (
     <div className="space-y-4">

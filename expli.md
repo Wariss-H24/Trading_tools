@@ -209,7 +209,7 @@ Adaptée à chaque actif :
 
 ## Les ordres en attente — quand le signal est insuffisant
 
-Quand la confiance est < 70% ou que le signal n'est pas encore confirmé, l'assistant ne dit pas juste "attendre". Il calcule les **prix cibles précis** où entrer pour obtenir ≥ 70% de confiance.
+Quand la confiance est sous ton **score minimum** (réglé dans Paramètres → Stratégies, 80 par défaut) ou que le signal n'est pas encore confirmé, l'assistant ne dit pas juste "attendre". Il calcule les **prix cibles précis** où entrer pour atteindre ce score minimum.
 
 Ces niveaux sont basés sur :
 - Support / Résistance structurels
@@ -217,7 +217,7 @@ Ces niveaux sont basés sur :
 - Bandes de Bollinger (BB basse pour BUY, BB haute pour SELL)
 - EMA dynamiques (EMA20 et EMA50 comme zones d'appui)
 
-Pour chaque niveau, l'assistant simule la confiance estimée si le prix y arrive et n'affiche que les niveaux qui atteindraient ≥ 70%.
+Pour chaque niveau, l'assistant simule la confiance estimée si le prix y arrive et n'affiche que les niveaux qui atteindraient ton score minimum.
 
 **Exemple** : prix actuel 90.42, signal faible BUY 55%
 → "Attendre que le prix recule vers 90.18 (EMA50 — support dynamique). Confiance estimée à ce niveau : 74%."
@@ -350,7 +350,7 @@ Sur Volatility 50 (1s), environ 44 jours d'historique, **aucune stratégie seule
 
 ## Règles d'or pour limiter les pertes
 
-1. **Ne jamais entrer si la confiance est < 70%** — attends le prochain signal
+1. **Ne jamais entrer si la confiance est sous ton score minimum** (80 par défaut) — attends le prochain signal
 2. **Consulter la page Historique** : tant que les signaux ne battent pas leur contrôle, rester en démo
 3. **Toujours respecter le Stop Loss** — ne jamais le déplacer
 4. **Boom = BUY uniquement, Crash = SELL uniquement** — jamais l'inverse

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useMarketStore } from '../store/marketStore'
+import { useSettings } from '../store/settingsStore'
 import type { AppView } from '../store/marketStore'
 import {
   IconBolt, IconBarChart, IconInfo, IconShieldAlert,
@@ -109,6 +110,7 @@ function Rule({ ok, children }: { ok?: boolean; children: React.ReactNode }) {
 
 /* ── Section : Dashboard ─────────────────────────────────── */
 function SectionDashboard({ onGo }: { onGo: () => void }) {
+  const minScore = useSettings(s => s.strategies.min_score)
   return (
     <Accordion title="Dashboard — Signaux en temps réel" icon={<IconBolt size={18} />} defaultOpen>
       <p className="text-sm mb-4 leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
@@ -148,7 +150,7 @@ function SectionDashboard({ onGo }: { onGo: () => void }) {
           </div>
           <ul className="space-y-1.5">
             <Rule ok>Bannière verte <strong>ACHETEZ</strong> affichée</Rule>
-            <Rule ok>Confiance ≥ 70 % (idéalement ≥ 80 %)</Rule>
+            <Rule ok>Confiance ≥ {minScore} % (ton score minimum, réglable dans les Paramètres)</Rule>
             <Rule ok><span className="inline-flex items-center gap-1">Verrou actif <IconLock size={12} /> — signal stable, pas en train de changer</span></Rule>
             <Rule ok>Au moins 3 timeframes en direction haussière dans le tableau MTF</Rule>
             <Rule ok>RSI entre 45 et 70 sur M15 (pas en surachat)</Rule>
@@ -162,7 +164,7 @@ function SectionDashboard({ onGo }: { onGo: () => void }) {
           </div>
           <ul className="space-y-1.5">
             <Rule ok>Bannière rouge <strong>VENDEZ</strong> affichée</Rule>
-            <Rule ok>Confiance ≥ 70 %</Rule>
+            <Rule ok>Confiance ≥ {minScore} %</Rule>
             <Rule ok><span className="inline-flex items-center gap-1">Verrou actif <IconLock size={12} /></span></Rule>
             <Rule ok>Au moins 3 timeframes en direction baissière</Rule>
             <Rule ok>RSI entre 30 et 55 sur M15 (pas en survente)</Rule>
@@ -208,6 +210,7 @@ function SectionDashboard({ onGo }: { onGo: () => void }) {
 
 /* ── Section : Analyse ───────────────────────────────────── */
 function SectionAnalysis({ onGo }: { onGo: () => void }) {
+  const minScore = useSettings(s => s.strategies.min_score)
   return (
     <Accordion title="Analyse — Comprendre le raisonnement de l'algo" icon={<IconInfo size={18} />}>
       <p className="text-sm mb-4 leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
@@ -224,7 +227,7 @@ function SectionAnalysis({ onGo }: { onGo: () => void }) {
           { label: 'Confirmation 3 bougies', desc: '3 bougies M15 consécutives doivent valider EMA, RSI, MACD. Score affiché en cercle.' },
           { label: 'Score des stratégies', desc: 'Trend+Pullback, Breakout+Retest, Multi-TF, Cassure de volatilité, SMC (P2dro en option). Chaque score /100 avec détail des conditions.' },
           { label: 'Zones FVG', desc: 'Fair Value Gaps détectés sur 60 bougies M15. Force (fort/moyen/faible), distance au prix.' },
-          { label: 'Ordres en attente', desc: 'Si le signal est < 70 %, l\'algo calcule un prix cible où entrer avec plus de confiance.' },
+          { label: 'Ordres en attente', desc: `Si le signal est < ${minScore} %, l'algo calcule un prix cible où entrer avec plus de confiance.` },
           { label: 'Indicateurs détaillés', desc: 'EMA 20/50/100/200, RSI, MACD, ATR, Bollinger sur chaque timeframe.' },
         ].map(({ label, desc }) => (
           <div key={label} className="p-3 rounded-xl" style={{ background: 'var(--bg-stat)', border: '1px solid var(--border-base)' }}>
@@ -324,6 +327,7 @@ function SectionPositions({ onGo }: { onGo: () => void }) {
 
 /* ── Section : Règles d'or ───────────────────────────────── */
 function SectionGoldenRules() {
+  const minScore = useSettings(s => s.strategies.min_score)
   return (
     <Accordion title="Règles d'or — À lire avant chaque session" icon={<IconShieldAlert size={18} />}>
       <div className="grid sm:grid-cols-2 gap-4">
@@ -331,7 +335,7 @@ function SectionGoldenRules() {
           <p className="text-xs font-bold uppercase tracking-widest mb-3 flex items-center gap-1.5" style={{ color: '#4edea3' }}><IconAlwaysDo size={13} /> Toujours faire</p>
           <ul className="space-y-2">
             <Rule ok><span className="inline-flex items-center gap-1">Attendre le verrou <IconLock size={12} /> avant d'entrer — jamais sur un signal en train de changer</span></Rule>
-            <Rule ok>Vérifier la confiance : ≥ 70 % minimum, ≥ 80 % idéal</Rule>
+            <Rule ok>Vérifier la confiance : ≥ {minScore} % (ton score minimum)</Rule>
             <Rule ok>Lire le plan de position complet (TP, SL, R:R) avant d'ouvrir le trade</Rule>
             <Rule ok>Utiliser uniquement la mise recommandée par l'algo</Rule>
             <Rule ok>Surveiller l'invalidation tick par tick sur le dashboard</Rule>

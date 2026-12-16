@@ -771,7 +771,9 @@ def analyze(symbol: str = "R_50", base_amount: float = 100.0) -> Optional[MTFRes
             )
 
     # ── Pending orders (signal faible) ──
-    if result.signal in ("NEUTRAL", "WAIT") or result.confidence < 70:
+    # Seuil = score minimum réglé dans les Paramètres (stratégies)
+    min_score = get_strategy_config().min_score
+    if result.signal in ("NEUTRAL", "WAIT") or result.confidence < min_score:
         ref = result.timeframes.get("15min") or result.timeframes.get("5min")
         highs_15 = candle_store.get_highs(900)
         lows_15  = candle_store.get_lows(900)
@@ -791,6 +793,7 @@ def analyze(symbol: str = "R_50", base_amount: float = 100.0) -> Optional[MTFRes
             swing_high=sh, swing_low=sl,
             atr=ref.atr_val if ref else None,
             current_confidence=result.confidence,
+            min_confidence=min_score,
         )
 
     # ── FVG globaux (sur M15 — meilleur compromis signal/bruit) ──

@@ -1,6 +1,7 @@
 import type { AppView } from '../components/Sidebar'
 import { useEffect, useMemo, useState, useCallback, useRef } from 'react'
 import { API_URL } from '../utils/api'
+import { HeroLiveChart } from '../components/HeroLiveChart'
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 interface PriceItem { symbol: string; label: string; price: number; change_pct: number }
@@ -262,18 +263,14 @@ export function HomeView({ onNavigate }: { onNavigate: (view: AppView) => void }
             </div>
           </div>
 
-          {/* Hero image — caché sur mobile */}
+          {/* Marché en direct (bougies, signal, MTF) — caché sur mobile */}
           <div className="relative group hidden lg:block">
             <div
               className="hero-glow absolute -inset-4 rounded-[2rem] blur-3xl opacity-20 group-hover:opacity-40 transition-opacity"
               style={{ background: 'rgba(78,222,163,0.2)' }}
             />
             <div className="glass-card rounded-[2rem] p-1 shadow-2xl relative">
-              <img
-                src="https://lh3.googleusercontent.com/aida-public/AB6AXuCfvWjz5ClvRNYXJ70d-liJzvSMooA9dXn2gOBdN3Vmj2Fh6yJJ9hIOG8cTjLgeDp3qZfOx8GhIUa6NFfiFLFxsO-oKvR7WjD5U3thqvL90T0WLUy0TN1JLM9r1yYTUVLefTSNDzci9aTj5UqYrv4lPFvbEPtwAdWb1-UQZ76tWd5lTxxHD9xc4k0Kv1XIHN_VZHb4v1-CMQQIvX1J4sE6i2zXNdUSImqsf-lX1u53GrCd7ytQc3kAl"
-                alt="Interface trading futuriste IA"
-                className="w-full h-auto rounded-[1.9rem]"
-              />
+              <HeroLiveChart />
             </div>
           </div>
         </section>

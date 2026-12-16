@@ -20,6 +20,7 @@ function Row({ label, value, color }: { label: string; value: string; color?: st
 export function PositionCard() {
   const { analysis, symbol, baseAmount } = useMarketStore(useShallow(s => ({ analysis: s.analysis, symbol: s.currentSymbol, baseAmount: s.baseAmount })))
   const riskPct = useSettings(s => s.risk.riskPerTradePct)
+  const minScore = useSettings(s => s.strategies.min_score)
   const spec = useLotSpec(symbol)
   const pos = analysis?.position
   const sig = analysis?.signal
@@ -59,10 +60,10 @@ export function PositionCard() {
           <div className="flex items-center justify-between mb-1.5">
             <span className="text-xs font-semibold" style={{ color: 'var(--text-secondary)' }}>Statut du signal</span>
             <span className="text-[10px] font-bold px-2 py-0.5 rounded-full border"
-              style={sig.confidence >= 75
+              style={sig.confidence >= minScore
                 ? { background: 'rgba(78,222,163,0.15)', color: 'var(--accent)', borderColor: 'rgba(78,222,163,0.3)' }
                 : { background: 'rgba(251,191,36,0.15)', color: '#fbbf24', borderColor: 'rgba(251,191,36,0.3)' }}>
-              {sig.confidence >= 75 ? 'FORTE CONFIANCE' : 'CONFIANCE MOYENNE'} · {Math.round(sig.confidence)} %
+              {sig.confidence >= minScore ? 'AU-DESSUS DE TON SEUIL' : 'SOUS TON SEUIL'} · {Math.round(sig.confidence)} % / {minScore} %
             </span>
           </div>
           {sig.why && <p className="text-zinc-300 text-sm leading-relaxed">{sig.why}</p>}

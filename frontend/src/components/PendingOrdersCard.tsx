@@ -2,10 +2,13 @@
  * Carte "Ordres en attente" — style maquette premium.
  */
 import { useMarketStore, type PendingOrder } from '../store/marketStore'
+import { useSettings } from '../store/settingsStore'
 import { IconArrowDown, IconArrowUp, IconBell, IconCheck, IconClock, IconPin } from './Icon'
 
 function ConfidenceBar({ value, label }: { value: number; label: string }) {
-  const color = value >= 85 ? '#4edea3' : value >= 70 ? '#fbbf24' : '#6b7280'
+  const minScore = useSettings(s => s.strategies.min_score)
+  // Vert : au-dessus du score minimum · ambre : proche (−15) · gris : loin
+  const color = value >= minScore ? '#4edea3' : value >= minScore - 15 ? '#fbbf24' : '#6b7280'
   return (
     <div className="flex flex-col gap-1.5">
       <div className="flex items-center justify-between">
@@ -135,8 +138,9 @@ export function PendingOrdersCard() {
   const analysis = useMarketStore(s => s.analysis)
   const orders = analysis?.pending_orders ?? []
   const signal = analysis?.signal
+  const minScore = useSettings(s => s.strategies.min_score)
 
-  const shouldShow = !signal || signal.type === 'NEUTRAL' || signal.type === 'WAIT' || signal.confidence < 70
+  const shouldShow = !signal || signal.type === 'NEUTRAL' || signal.type === 'WAIT' || signal.confidence < minScore
   if (!shouldShow) return null
 
   const hasProximity = orders.some(o => o.proximity_alert)
@@ -166,7 +170,7 @@ export function PendingOrdersCard() {
               </svg>
             </span>
             Signal actuel &lt;&nbsp;
-            <span className="text-amber-400 font-bold">70%</span>
+            <span className="text-amber-400 font-bold">{minScore}%</span>
             &nbsp;— entrez seulement à ces niveaux de précision.
           </p>
         </div>

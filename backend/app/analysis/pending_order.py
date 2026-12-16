@@ -1,9 +1,9 @@
 """
 Calcul du prix cible d'entrée en attente (Pending Order).
 
-Quand le marché n'est pas assez sûr (confiance < 70% ou signal faible),
+Quand le marché n'est pas assez sûr (confiance < score minimum ou signal faible),
 ce module calcule le prix précis où le trader devrait entrer pour obtenir
-≥ 70% de confiance, basé sur :
+au moins le score minimum de confiance, basé sur :
 
   1. Niveaux de support / résistance clés
   2. Retracements de Fibonacci (38.2%, 50%, 61.8%)
@@ -13,14 +13,15 @@ ce module calcule le prix précis où le trader devrait entrer pour obtenir
 
 Pour chaque candidat on estime la confiance simulée :
   → Si le prix atteint ce niveau, combien de conditions seront remplies ?
-  → On garde seulement ceux qui atteindraient ≥ 70%.
+  → On garde seulement ceux qui atteindraient le score minimum
+    (réglé dans les Paramètres, 70 par défaut si non fourni).
 """
 
 from dataclasses import dataclass
 from typing import Optional
 
 
-CONFIDENCE_THRESHOLD = 70  # % minimum requis
+CONFIDENCE_THRESHOLD = 70  # % minimum par défaut (sinon min_confidence)
 
 
 @dataclass
@@ -152,9 +153,11 @@ def compute_pending_orders(
     swing_low: Optional[float],
     atr: Optional[float],
     current_confidence: int,
+    min_confidence: int = CONFIDENCE_THRESHOLD,
 ) -> list[PendingOrder]:
     """
-    Calcule les niveaux candidats pour un ordre en attente avec ≥70% confiance.
+    Calcule les niveaux candidats pour un ordre en attente avec au moins
+    `min_confidence` % de confiance estimée.
     Retourne une liste triée par confiance estimée décroissante.
     """
     candidates: list[PendingOrder] = []
@@ -229,7 +232,7 @@ def compute_pending_orders(
             )
 
             # On ne garde que les niveaux ≥ seuil ET meilleurs que le signal actuel
-            if est_conf < CONFIDENCE_THRESHOLD:
+            if est_conf < min_confidence:
                 continue
 
             dist_abs = abs(current_price - target_price)

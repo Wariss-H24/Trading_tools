@@ -3,6 +3,7 @@
  * 5 états : WAIT · INSTABLE · NEUTRE · BUY/SELL EN FORMATION · BUY/SELL CONFIRMÉ
  */
 import { useMarketStore } from '../store/marketStore'
+import { useSettings } from '../store/settingsStore'
 import { useShallow } from 'zustand/react/shallow'
 import { IconArrowDown, IconArrowUp, IconStar } from './Icon'
 
@@ -157,6 +158,7 @@ function ReasonsChips({ reasons, color }: { reasons: string[]; color: string }) 
 // ═════════════════════════════════════════════════════════════════════════════
 export function DecisionBanner() {
   const { analysis, currentTick, baseAmount } = useMarketStore(useShallow(s => ({ analysis: s.analysis, currentTick: s.currentTick, baseAmount: s.baseAmount })))
+  const minScore = useSettings(s => s.strategies.min_score)
 
   const sig            = analysis?.signal
   const stability      = analysis?.signal_stability
@@ -217,7 +219,7 @@ export function DecisionBanner() {
 
   // ── 3. NEUTRAL ────────────────────────────────────────────────────────────
   if (sig.type === 'NEUTRAL' || sig.confidence < 60) {
-    const bestPending = pending.find((p: any) => p.estimated_confidence >= 70)
+    const bestPending = pending.find((p: any) => p.estimated_confidence >= minScore)
     const nearestFvg  = analysis?.nearest_fvg_entry
     return (
       <div className="surface overflow-hidden"
