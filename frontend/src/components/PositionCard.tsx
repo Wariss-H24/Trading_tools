@@ -53,6 +53,22 @@ export function PositionCard() {
         </span>
       </div>
 
+      {/* Statut du signal */}
+      {sig && (
+        <div className="mb-4">
+          <div className="flex items-center justify-between mb-1.5">
+            <span className="text-xs font-semibold" style={{ color: 'var(--text-secondary)' }}>Statut du signal</span>
+            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full border"
+              style={sig.confidence >= 75
+                ? { background: 'rgba(78,222,163,0.15)', color: 'var(--accent)', borderColor: 'rgba(78,222,163,0.3)' }
+                : { background: 'rgba(251,191,36,0.15)', color: '#fbbf24', borderColor: 'rgba(251,191,36,0.3)' }}>
+              {sig.confidence >= 75 ? 'FORTE CONFIANCE' : 'CONFIANCE MOYENNE'} · {Math.round(sig.confidence)} %
+            </span>
+          </div>
+          {sig.why && <p className="text-zinc-300 text-sm leading-relaxed">{sig.why}</p>}
+        </div>
+      )}
+
       {/* Prix d'entrée, TP, SL */}
       <div className="grid grid-cols-3 gap-2 mb-4">
         <div className="bg-gray-700/50 rounded-lg p-3 text-center">

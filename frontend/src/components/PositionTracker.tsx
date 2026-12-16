@@ -7,7 +7,7 @@ import { useLotSpec } from '../hooks/useLotSpec'
 import { formatLot, lotError, lotSpecFor } from '../utils/lots'
 import { useMarketStore } from '../store/marketStore'
 import { useShallow } from 'zustand/react/shallow'
-import { IconArrowDown, IconArrowUp, IconBarChart, IconInfo, IconShieldAlert, IconX } from './Icon'
+import { IconArrowDown, IconArrowUp, IconBarChart, IconShieldAlert, IconX } from './Icon'
 import {
   usePositionTracker,
   type OpenPosition,
@@ -110,8 +110,6 @@ function NewPositionForm({
   const [error, setError] = useState('')
 
   const pos   = analysis?.position
-  const sig   = analysis?.signal
-  void pos?.take_profit // used for side-effect check only
 
   const handleAdd = () => {
     const lotVal   = parseFloat(lot)
@@ -126,10 +124,9 @@ function NewPositionForm({
   }
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-
-      {/* ── Panneau gauche : formulaire ── */}
-      <div className="lg:col-span-2 surface-solid p-4 sm:p-5">
+    <div>
+      {/* ── Formulaire ── */}
+      <div className="surface-solid p-4 sm:p-5">
         {/* Titre + BUY/SELL toggle */}
         <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
           <div className="flex items-center gap-2 text-emerald-400">
@@ -214,59 +211,6 @@ function NewPositionForm({
         </button>
       </div>
 
-      {/* ── Panneau droit : plan de position ── */}
-      <div className="surface-solid p-5" style={{ border: '1px solid rgba(78,222,163,0.2)' }}>
-        <div className="flex items-center gap-2 mb-4">
-          <span style={{ color: '#4edea3' }}><IconBarChart size={15} /></span>
-          <p className="section-label text-emerald-500">Plan de position</p>
-        </div>
-
-        {pos && sig ? (
-          <>
-            {/* Statut signal */}
-            <div className="mb-4">
-              <div className="flex items-center justify-between mb-2">
-                <p className="section-label">Statut du signal</p>
-                <span
-                  className="text-[10px] font-bold px-2 py-0.5 rounded-full"
-                  style={{ background: sig.confidence >= 75 ? 'rgba(78,222,163,0.15)' : 'rgba(251,191,36,0.15)', color: sig.confidence >= 75 ? '#4edea3' : '#fbbf24', border: `1px solid ${sig.confidence >= 75 ? 'rgba(78,222,163,0.3)' : 'rgba(251,191,36,0.3)'}` }}
-                >
-                  {sig.confidence >= 75 ? 'FORTE CONFIANCE' : 'CONFIANCE MOYENNE'}
-                </span>
-              </div>
-              <p className="text-zinc-300 text-sm leading-relaxed">{sig.why || 'Les indicateurs suggèrent une continuation.'}</p>
-            </div>
-
-            {/* TP + SL */}
-            <div className="grid grid-cols-2 gap-3 mb-4">
-              <div className="stat-cell">
-                <p className="stat-label mb-1">Objectif 1</p>
-                <p className="font-mono font-bold text-emerald-400">{pos.take_profit.toFixed(2)}</p>
-              </div>
-              <div className="stat-cell">
-                <p className="stat-label mb-1">Stop Loss</p>
-                <p className="font-mono font-bold text-red-400">{pos.stop_loss.toFixed(2)}</p>
-              </div>
-            </div>
-
-            <p className="text-zinc-600 text-[11px] flex items-center gap-1">
-              <IconInfo size={12} />
-              Mise à jour en temps réel
-            </p>
-          </>
-        ) : (
-          <div className="text-center py-6">
-            <p className="text-zinc-500 text-sm">
-              {!sig || sig.type === 'WAIT' ? "En attente d'un signal..." : 'Signal insuffisant'}
-            </p>
-          </div>
-        )}
-
-        {/* Note disclaimer */}
-        <p className="text-zinc-600 text-[11px] mt-4 pt-3 border-t border-white/[0.05] leading-relaxed">
-          Les prix TP/SL et recommandations sont calculés par l'analyse MTF · Pas un conseil financier
-        </p>
-      </div>
 
     </div>
   )
