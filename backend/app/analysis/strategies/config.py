@@ -20,6 +20,9 @@ MIN_SCORE_FLOOR = 75
 MIN_SCORE_MAX = 95
 WEIGHT_MIN = 0.5
 WEIGHT_MAX = 3.0
+# Alerte « Niveau proche » des prix cibles d'attente, en ATR M15
+PROXIMITY_ATR_MIN = 0.25
+PROXIMITY_ATR_MAX = 3.0
 
 
 @dataclass
@@ -41,6 +44,9 @@ class StrategyConfig:
     # Mode strict : aucun signal BUY/SELL si les stratégies ne valident pas
     # (consensus + score). Sinon le vote brut des timeframes peut suffire.
     strict: bool = True
+    # Prix cible d'attente signalé « proche » quand le prix en est à moins
+    # de N ATR M15 (même sens sur tous les actifs, contrairement à un %).
+    proximity_atr: float = 1.0
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -81,6 +87,8 @@ def from_dict(data: dict) -> StrategyConfig:
         min_score=int(_clamp(int(data.get("min_score", base.min_score)),
                              MIN_SCORE_FLOOR, MIN_SCORE_MAX)),
         strict=bool(data.get("strict", base.strict)),
+        proximity_atr=round(_clamp(float(data.get("proximity_atr", base.proximity_atr)),
+                                   PROXIMITY_ATR_MIN, PROXIMITY_ATR_MAX), 2),
     )
 
 

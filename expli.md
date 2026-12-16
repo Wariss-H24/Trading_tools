@@ -220,7 +220,35 @@ Ces niveaux sont basés sur :
 Pour chaque niveau, l'assistant simule la confiance estimée si le prix y arrive et n'affiche que les niveaux qui atteindraient ton score minimum.
 
 **Exemple** : prix actuel 90.42, signal faible BUY 55%
-→ "Attendre que le prix recule vers 90.18 (EMA50 — support dynamique). Confiance estimée à ce niveau : 74%."
+→ "Attendre que le prix recule vers 90.18 (0,27 %, ≈ 0,8 ATR plus bas). Ce niveau est un EMA50 — zone de rebond probable."
+
+### Les distances sont mesurées en ATR
+
+Toutes les distances des prix cibles sont mesurées en **ATR M15**, c'est-à-dire le mouvement moyen d'une bougie de 15 minutes **sur l'actif suivi**. Avant, elles étaient en pourcentage du prix (0,3 %), mais un même pourcentage ne veut pas dire la même chose d'un actif à l'autre. Mesures du 16/12/2026 sur les vraies bougies M15 :
+
+| Actif | Prix | 0,3 % du prix | En ATR M15 |
+|---|---|---|---|
+| Volatility 100 | 411 | 1,2 point | 0,36 ATR (bien moins d'une bougie) |
+| Volatility 50 (1s) | 260 000 | 780 points | 0,74 ATR |
+| Crash 1000 | 5 572 | 17 points | 3 ATR (trois bougies) |
+| Step Index | 7 255 | 22 points | 4,7 ATR (près de cinq bougies) |
+
+Avec un pourcentage fixe, l'alerte arrivait trop tard sur les actifs rapides et beaucoup trop tôt sur les actifs lents. En ATR, la même règle a le même sens partout.
+
+Deux distances sont concernées :
+
+1. **L'alerte « Niveau proche »** : un prix cible devient « Proche » (badge orange sur la carte, « Niveau proche détecté », bandeau de décision) quand le prix en est à moins de **1 ATR**, réglable dans **Paramètres → Notifications → Distance « Niveau proche »** (0,5 / 1 / 1,5 / 2 ATR). Plus la valeur est petite, plus l'alerte est tardive. La phrase en bas de la carte rappelle le réglage et sa valeur en points pour l'actif affiché.
+2. **La tolérance qui choisit les prix cibles** (automatique, non réglable) : un niveau compte comme « sur » une EMA20, un support ou une bande de Bollinger s'il en est à moins de **0,5 ATR** (0,75 ATR pour l'EMA50, plus lente). C'est ce qui remplit la liste « Conditions à ce niveau ».
+
+Sans ATR disponible (démarrage, historique insuffisant), l'assistant revient aux anciennes valeurs en pourcentage. Le 0,3 % ne prend jamais de position : l'assistant n'ouvre aucun trade, il signale seulement que le prix approche du niveau. C'est toi qui décides d'entrer.
+
+### Notification quand un niveau devient proche
+
+Quand un prix cible passe « Proche », l'assistant envoie **une notification** (navigateur + petite fenêtre dans l'application + son « position »). Si plusieurs niveaux deviennent proches au même moment, ils sont regroupés dans une seule alerte, par exemple « 3 niveaux proches — V10 » avec la liste des niveaux et le prix actuel.
+
+- Un même niveau ne notifie qu'**une fois** tant que le prix reste proche ; l'alerte se réarme quand le prix s'en éloigne, avec au moins 3 minutes entre deux alertes pour le même niveau.
+- Activable ou désactivable dans **Paramètres → Notifications → Prix cibles d'attente** (activé par défaut).
+- La fenêtre dans l'application s'affiche même si les notifications du navigateur ne sont pas autorisées.
 
 ---
 

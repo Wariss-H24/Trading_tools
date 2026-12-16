@@ -86,6 +86,7 @@ const STRATEGY_INFO: Record<StrategyKey, { label: string; hint: string }> = {
   p2dro:               { label: 'P2dro',                hint: 'Pin bar + ligne de tendance + divergence RSI — désactivée par défaut (active dès 75/100)' },
 }
 const WEIGHTS = [0.5, 1, 1.5, 2, 3]
+const PROXIMITY_STEPS = [0.5, 1, 1.5, 2]
 
 function SyncBadge() {
   const { status, error } = useStrategySyncStatus()
@@ -237,6 +238,7 @@ export function SettingsView() {
     notifications: st.notifications, setNotifications: st.setNotifications,
     sound: st.sound, setSound: st.setSound,
     risk: st.risk, setRisk: st.setRisk,
+    proximityAtr: st.strategies.proximity_atr, setStrategies: st.setStrategies,
     importSettings: st.importSettings, reset: st.reset,
   })))
   const { baseAmount, setCurrentSymbol } = useMarketStore(useShallow(st => ({ baseAmount: st.baseAmount, setCurrentSymbol: st.setCurrentSymbol })))
@@ -358,6 +360,19 @@ export function SettingsView() {
           <Row label="Confiance minimale" hint="Seuls les signaux au-dessus de ce seuil déclenchent une alerte">
             <Slider label="Confiance minimale" value={s.notifications.minConfidence} min={50} max={95} step={5}
               onChange={v => s.setNotifications({ minConfidence: v })} format={v => `${v}%`} />
+          </Row>
+          <Row label="Prix cibles d'attente" hint="Alerte quand le prix s'approche d'un prix cible recommandé (signal trop faible pour entrer tout de suite)">
+            <Switch label="Prix cibles d'attente" checked={s.notifications.pendingLevels} onChange={v => s.setNotifications({ pendingLevels: v })} />
+          </Row>
+          <Row label="Distance « Niveau proche »"
+            hint={`Un prix cible devient « Proche » (badge + alerte) quand le prix en est à moins de ${s.proximityAtr.toLocaleString('fr-FR')} ATR M15, c'est-à-dire le mouvement moyen d'une bougie de 15 min sur l'actif : le réglage a le même sens sur tous les actifs. 1 ATR recommandé ; plus petit = alerte plus tardive.`}>
+            <div className="seg" role="group" aria-label="Distance niveau proche">
+              {PROXIMITY_STEPS.map(v => (
+                <button key={v} aria-pressed={s.proximityAtr === v} onClick={() => s.setStrategies({ proximity_atr: v })}>
+                  {v.toLocaleString('fr-FR')} ATR
+                </button>
+              ))}
+            </div>
           </Row>
           <Row label="Suivi des positions" hint="Proche du TP / SL, signal invalidé, retournement">
             <Switch label="Positions" checked={s.notifications.positions} onChange={v => s.setNotifications({ positions: v })} />

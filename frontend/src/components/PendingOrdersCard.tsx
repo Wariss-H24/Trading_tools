@@ -79,7 +79,13 @@ function OrderCard({ order }: { order: PendingOrder }) {
             <span style={{ color: dirColor }}>
               {isBuy ? <IconArrowDown size={13} /> : <IconArrowUp size={13} />}
             </span>
-            <span className="font-semibold" style={{ color: dirColor }}>{order.distance_pct.toFixed(3)}%</span>
+            {order.distance_atr != null && (
+              <span className="font-semibold" style={{ color: dirColor }}>{order.distance_atr.toFixed(1)} ATR</span>
+            )}
+            <span className={order.distance_atr != null ? 'text-zinc-400' : 'font-semibold'}
+              style={order.distance_atr != null ? undefined : { color: dirColor }}>
+              {order.distance_pct.toFixed(3)}%
+            </span>
             <span className="text-zinc-600">({order.distance_abs.toFixed(4)})</span>
           </p>
         </div>
@@ -144,6 +150,14 @@ export function PendingOrdersCard() {
   if (!shouldShow) return null
 
   const hasProximity = orders.some(o => o.proximity_alert)
+  // Seuil « Proche » envoyé par le backend (en ATR M15, ou 0,3 % sans ATR)
+  const ref = orders[0]
+  const proximityLabel = ref?.proximity_atr != null
+    ? `${ref.proximity_atr.toLocaleString('fr-FR')} ATR`
+    : '0,3 %'
+  const proximityPoints = ref?.proximity_atr != null && ref.proximity_distance
+    ? `${ref.proximity_distance.toFixed(ref.proximity_distance >= 100 ? 0 : ref.proximity_distance >= 1 ? 2 : 4)} points`
+    : null
 
   if (orders.length === 0) {
     return (
@@ -196,9 +210,10 @@ export function PendingOrdersCard() {
       <div className="px-5 py-3 border-t border-white/[0.06] text-center">
         <p className="text-zinc-500 text-[12px]">
           Ces niveaux sont calculés à partir des supports, résistances, Fibonacci et Bollinger Bands.
-          L'alerte s'active quand le prix est à moins de{' '}
-          <span className="text-emerald-400 font-bold">0.3%</span>{' '}
-          du niveau cible.
+          L'alerte « Proche » s'active quand le prix est à moins de{' '}
+          <span className="text-emerald-400 font-bold">{proximityLabel}</span>{' '}
+          du niveau cible{proximityPoints ? <> (≈ {proximityPoints} sur cet actif)</> : null}
+          {' '}— réglable dans Paramètres → Notifications.
         </p>
       </div>
 

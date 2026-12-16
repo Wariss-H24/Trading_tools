@@ -15,6 +15,11 @@ Pour chaque candidat on estime la confiance simulée :
   → Si le prix atteint ce niveau, combien de conditions seront remplies ?
   → On garde seulement ceux qui atteindraient le score minimum
     (réglé dans les Paramètres, 70 par défaut si non fourni).
+
+Toutes les distances sont mesurées en ATR M15 (mouvement moyen d'une bougie
+de 15 min sur l'actif), pas en % du prix : 0,3 % du prix vaut 0,36 ATR sur
+Volatility 100 mais 4,7 ATR sur Step Index. En ATR, la même règle a le même
+sens sur tous les actifs. Sans ATR disponible, on retombe sur les anciens %.
 """
 
 from dataclasses import dataclass
@@ -22,6 +27,17 @@ from typing import Optional
 
 
 CONFIDENCE_THRESHOLD = 70  # % minimum par défaut (sinon min_confidence)
+
+# Un niveau cible est « sur » une EMA20 / un support / une bande de Bollinger
+# s'il en est à moins de 0,5 ATR (0,75 ATR pour l'EMA50, plus lente).
+LEVEL_TOL_ATR = 0.5
+LEVEL_TOL_ATR_EMA50 = 0.75
+# Alerte « Niveau proche » : prix à moins de N ATR du niveau (réglable 0,25–3).
+DEFAULT_PROXIMITY_ATR = 1.0
+# Repli sans ATR (anciennes valeurs, en fraction du prix)
+_FALLBACK_TOL_PCT = 0.003
+_FALLBACK_TOL_PCT_EMA50 = 0.005
+_FALLBACK_PROXIMITY_PCT = 0.003
 
 
 @dataclass
@@ -35,8 +51,11 @@ class PendingOrder:
     level_type: str            # "support" | "resistance" | "fibonacci" | "bb" | "ema"
     level_label: str           # ex : "Support 5min" / "Fibo 61.8%"
     rationale: str             # explication en français
-    proximity_alert: bool      # True si prix < 0.3% du niveau
+    proximity_alert: bool      # True si prix à moins de `proximity_distance` du niveau
     conditions_at_target: list[str]  # conditions qui seront remplies à ce niveau
+    distance_atr: Optional[float] = None   # distance exprimée en ATR M15
+    proximity_distance: float = 0.0        # distance (en points) qui déclenche l'alerte
+    proximity_atr: Optional[float] = None  # même seuil en ATR (None si repli en %)
 
     def to_dict(self) -> dict:
         return {
@@ -51,6 +70,9 @@ class PendingOrder:
             "rationale": self.rationale,
             "proximity_alert": self.proximity_alert,
             "conditions_at_target": self.conditions_at_target,
+            "distance_atr": None if self.distance_atr is None else round(self.distance_atr, 2),
+            "proximity_distance": round(self.proximity_distance, 4),
+            "proximity_atr": self.proximity_atr,
         }
 
 
@@ -91,15 +113,19 @@ def _estimate_confidence_at_price(
     bear = 0
     conditions = []
 
+    # Tolérance « le prix est sur ce niveau » : en ATR, sinon en % du prix
+    tol = atr * LEVEL_TOL_ATR if atr else current_price * _FALLBACK_TOL_PCT
+    tol50 = atr * LEVEL_TOL_ATR_EMA50 if atr else current_price * _FALLBACK_TOL_PCT_EMA50
+
     # EMA : si le prix recule vers EMA20/50, c'est un niveau de rebond
     if direction == 1:  # BUY
-        if ema20 and abs(target - ema20) / current_price < 0.003:
+        if ema20 and abs(target - ema20) < tol:
             bull += 2; conditions.append(f"Prix sur EMA20 ({ema20:.2f}) — zone de rebond")
-        elif ema50 and abs(target - ema50) / current_price < 0.005:
+        elif ema50 and abs(target - ema50) < tol50:
             bull += 2; conditions.append(f"Prix sur EMA50 ({ema50:.2f}) — support dynamique")
-        if support and abs(target - support) / current_price < 0.003:
+        if support and abs(target - support) < tol:
             bull += 2; conditions.append(f"Prix au support clé ({support:.2f})")
-        if bb_lower and abs(target - bb_lower) / current_price < 0.003:
+        if bb_lower and abs(target - bb_lower) < tol:
             bull += 1; conditions.append(f"Prix sur BB basse ({bb_lower:.2f}) — rebond statistique")
         # RSI : si le prix baisse vers ce niveau, RSI sera plus bas → favorable pour BUY
         if rsi14:
@@ -112,13 +138,13 @@ def _estimate_confidence_at_price(
             bull += 1; conditions.append("MACD reste positif")
 
     else:  # SELL
-        if ema20 and abs(target - ema20) / current_price < 0.003:
+        if ema20 and abs(target - ema20) < tol:
             bear += 2; conditions.append(f"Prix sur EMA20 ({ema20:.2f}) — zone de rejet")
-        elif ema50 and abs(target - ema50) / current_price < 0.005:
+        elif ema50 and abs(target - ema50) < tol50:
             bear += 2; conditions.append(f"Prix sur EMA50 ({ema50:.2f}) — résistance dynamique")
-        if resistance and abs(target - resistance) / current_price < 0.003:
+        if resistance and abs(target - resistance) < tol:
             bear += 2; conditions.append(f"Prix à la résistance clé ({resistance:.2f})")
-        if bb_upper and abs(target - bb_upper) / current_price < 0.003:
+        if bb_upper and abs(target - bb_upper) < tol:
             bear += 1; conditions.append(f"Prix sur BB haute ({bb_upper:.2f}) — rejet statistique")
         if rsi14:
             proj_rsi = min(80, rsi14 + (target - current_price) / current_price * 200)
@@ -154,6 +180,7 @@ def compute_pending_orders(
     atr: Optional[float],
     current_confidence: int,
     min_confidence: int = CONFIDENCE_THRESHOLD,
+    proximity_atr: float = DEFAULT_PROXIMITY_ATR,
 ) -> list[PendingOrder]:
     """
     Calcule les niveaux candidats pour un ordre en attente avec au moins
@@ -161,6 +188,13 @@ def compute_pending_orders(
     Retourne une liste triée par confiance estimée décroissante.
     """
     candidates: list[PendingOrder] = []
+    # Distance (en points) sous laquelle un niveau est signalé « proche »
+    if atr:
+        proximity_dist = atr * proximity_atr
+        proximity_atr_used: Optional[float] = proximity_atr
+    else:
+        proximity_dist = current_price * _FALLBACK_PROXIMITY_PCT
+        proximity_atr_used = None
 
     # Directions à analyser
     dirs = []
@@ -237,20 +271,22 @@ def compute_pending_orders(
 
             dist_abs = abs(current_price - target_price)
             dist_pct = (dist_abs / current_price) * 100
-            proximity = dist_pct < 0.3
+            dist_atr = dist_abs / atr if atr else None
+            proximity = dist_abs < proximity_dist
+            dist_txt = f"{dist_pct:.2f}%" + (f", ≈ {dist_atr:.1f} ATR" if dist_atr is not None else "")
 
             # Construction du message
             if dir_val == 1:
                 rationale = (
                     f"Attendre que le prix recule vers {target_price:.2f} "
-                    f"({dist_pct:.2f}% plus bas). "
+                    f"({dist_txt} plus bas). "
                     f"Ce niveau est un {level_label} — zone de rebond probable. "
                     f"Confiance estimée à ce niveau : {est_conf}%."
                 )
             else:
                 rationale = (
                     f"Attendre que le prix remonte vers {target_price:.2f} "
-                    f"({dist_pct:.2f}% plus haut). "
+                    f"({dist_txt} plus haut). "
                     f"Ce niveau est un {level_label} — zone de rejet probable. "
                     f"Confiance estimée à ce niveau : {est_conf}%."
                 )
@@ -267,6 +303,9 @@ def compute_pending_orders(
                 rationale=rationale,
                 proximity_alert=proximity,
                 conditions_at_target=conditions,
+                distance_atr=dist_atr,
+                proximity_distance=proximity_dist,
+                proximity_atr=proximity_atr_used,
             ))
 
     # Trier : d'abord les alertes de proximité, puis par confiance décroissante

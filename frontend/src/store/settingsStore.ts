@@ -33,6 +33,7 @@ export interface StrategySettings {
   min_consensus: number     // 3..6 — stratégies d'accord minimum
   min_score: number         // 75..95 — score minimum pour entrer
   strict: boolean           // pas de signal sans validation des stratégies
+  proximity_atr: number     // 0.25..3 — prix cible « proche » à moins de N ATR M15
 }
 
 // Mêmes bornes que backend/app/analysis/strategies/config.py
@@ -40,6 +41,7 @@ export const STRATEGY_LIMITS = {
   consensus: { min: 3, max: STRATEGY_KEYS.length },
   score: { min: 75, max: 95 },
   weight: { min: 0.5, max: 3 },
+  proximity: { min: 0.25, max: 3 },
   minEnabled: 3,
 } as const
 
@@ -52,6 +54,7 @@ export interface SettingsState {
     signals: boolean
     positions: boolean
     minConfidence: number     // % minimum pour notifier un signal
+    pendingLevels: boolean    // prix cible d'attente devenu proche
   }
   sound: {
     enabled: boolean
@@ -89,7 +92,7 @@ export const DEFAULT_SETTINGS: PersistedSettings = {
   chart: { ema: true, bollinger: true, fvg: true, supportResistance: true, tradeLevels: true, rsi: false },
   terminalLayout: 'focus',
   terminalTimeframe: '5min',
-  notifications: { signals: true, positions: true, minConfidence: 60 },
+  notifications: { signals: true, positions: true, minConfidence: 60, pendingLevels: true },
   sound: { enabled: true, volume: 0.6 },
   risk: { riskPerTradePct: 1 },
   strategies: {
@@ -99,6 +102,7 @@ export const DEFAULT_SETTINGS: PersistedSettings = {
     min_consensus: 3,
     min_score: 80,
     strict: true,
+    proximity_atr: 1,
   },
   lotSpecs: {},
 }
@@ -122,6 +126,8 @@ export function sanitizeStrategies(base: StrategySettings, patch?: Partial<Strat
     min_score: clamp(Math.round(Number(p.min_score ?? base.min_score)),
       STRATEGY_LIMITS.score.min, STRATEGY_LIMITS.score.max),
     strict: typeof p.strict === 'boolean' ? p.strict : base.strict,
+    proximity_atr: Math.round(clamp(Number(p.proximity_atr ?? base.proximity_atr) || 1,
+      STRATEGY_LIMITS.proximity.min, STRATEGY_LIMITS.proximity.max) * 100) / 100,
   }
 }
 

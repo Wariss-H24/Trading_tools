@@ -12,12 +12,15 @@ import { useMarketStore } from '../store/marketStore'
 import { useShallow } from 'zustand/react/shallow'
 import { usePositionTracker } from '../store/positionTracker'
 import { useSettings } from '../store/settingsStore'
+import { ALERT_EVENT } from './usePriceAlerts'
+import { assetLabel } from '../utils/assets'
 
 // ── Cooldowns (ms) ──────────────────────────────────────────
 const COOLDOWN = {
   signal:    5 * 60 * 1000,  // 5 min — signal BUY/SELL
   position:  2 * 60 * 1000,  // 2 min — alerte sur position (proche TP/SL)
   urgent:    30 * 1000,       // 30s  — urgent (couper maintenant)
+  pending:   3 * 60 * 1000,  // 3 min — prix cible d'attente devenu proche
 } as const
 
 // ── Son généré par Web Audio API (pas de fichier externe) ───
@@ -101,6 +104,9 @@ export function useNotifications() {
   // Dernière recommandation par position id
   const prevPositionReco = useRef<Record<string, string>>({})
 
+  // Prix cibles d'attente déjà signalés « proches » (actif-direction-type)
+  const prevPendingNear = useRef<Set<string>>(new Set())
+
   // ── Cooldown check ──
   const canNotify = useCallback((key: string, cooldownMs: number): boolean => {
     const last = lastNotif.current[key] ?? 0
@@ -172,6 +178,36 @@ export function useNotifications() {
       markNotified('signal_reversal')
     }
     prevSignal.current = sig.type
+
+    // ─────────────────────────────────────────────────────────
+    // 1b. PRIX CIBLE D'ATTENTE DEVENU PROCHE
+    //     Une seule alerte quand un niveau passe « Proche » ;
+    //     elle se réarme quand le prix s'en éloigne (+ cooldown 3 min).
+    // ─────────────────────────────────────────────────────────
+    // Tous les niveaux devenus proches au même moment → UNE seule alerte groupée
+    const nearNow = new Set<string>()
+    const fresh: string[] = []
+    for (const o of analysis.pending_orders ?? []) {
+      if (!o.proximity_alert) continue
+      const key = `${currentSymbol}-${o.direction}-${o.level_type}`
+      nearNow.add(key)
+      if (!prefs.pendingLevels || prevPendingNear.current.has(key)) continue
+      if (!canNotify(`pending-${key}`, COOLDOWN.pending)) continue
+      markNotified(`pending-${key}`)
+      const dist = o.distance_atr != null ? `${o.distance_atr.toFixed(1)} ATR` : `${o.distance_pct.toFixed(2)} %`
+      fresh.push(`${o.direction === 'BUY' ? 'Achat' : 'Vente'} · ${o.level_label.split(' (')[0]} ${o.target_price.toFixed(4)} (à ${dist})`)
+    }
+    prevPendingNear.current = nearNow
+    if (fresh.length > 0) {
+      const title = fresh.length === 1
+        ? `Niveau proche — ${assetLabel(currentSymbol)}`
+        : `${fresh.length} niveaux proches — ${assetLabel(currentSymbol)}`
+      const body = [...fresh.slice(0, 3), ...(fresh.length > 3 ? [`+ ${fresh.length - 3} autre(s)`] : []),
+        `Prix actuel ${price.toFixed(4)}`].join('\n')
+      sendBrowserNotif(title, body, `pending-${currentSymbol}`)
+      window.dispatchEvent(new CustomEvent(ALERT_EVENT, { detail: { title, body } }))
+      playBeep('position')
+    }
 
     // ─────────────────────────────────────────────────────────
     // 2. NOTIFICATIONS SUR POSITIONS OUVERTES

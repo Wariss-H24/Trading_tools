@@ -794,6 +794,7 @@ def analyze(symbol: str = "R_50", base_amount: float = 100.0) -> Optional[MTFRes
             atr=ref.atr_val if ref else None,
             current_confidence=result.confidence,
             min_confidence=min_score,
+            proximity_atr=get_strategy_config().proximity_atr,
         )
 
     # ── FVG globaux (sur M15 — meilleur compromis signal/bruit) ──
