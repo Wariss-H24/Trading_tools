@@ -9,7 +9,7 @@ import { useEffect } from 'react'
 import { create } from 'zustand'
 import { useMarketStore } from '../store/marketStore'
 import { useSettings, type StrategySettings } from '../store/settingsStore'
-import { API_URL } from '../utils/api'
+import { apiFetch } from '../utils/api'
 
 export type SyncStatus = 'idle' | 'saving' | 'saved' | 'error'
 
@@ -21,7 +21,7 @@ export const useStrategySyncStatus = create<{ status: SyncStatus; error: string 
 async function pushStrategies(cfg: StrategySettings) {
   useStrategySyncStatus.setState({ status: 'saving', error: null })
   try {
-    const res = await fetch(`${API_URL}/settings/strategies`, {
+    const res = await apiFetch(`/settings/strategies`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(cfg),

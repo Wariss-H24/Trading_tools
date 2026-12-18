@@ -437,9 +437,11 @@ analyse (`/journal/funnel`) pour comprendre pourquoi aucun signal ne sort.
 ## `backtest/` — Rejouer le passé
 
 - `data_fetcher.py` télécharge l'historique M1 depuis Deriv (cache `data/cache/`).
-- `engine.py` reconstruit les bougies 5min → 1h et rejoue le moteur bougie par bougie,
-  en n'entrant que si `enter_now` est vrai.
+- `engine.py` rejoue `analyze()`, le moteur du direct, à chaque clôture M1. Les bougies 5min → 1h
+  en cours sont reconstruites minute par minute : le moteur ne voit jamais le futur.
 - `report.py` compare au **test nul** (entrées aléatoires) : sans écart net, pas d'avantage.
+- `campaign.py` mesure tous les actifs × 3 ratios × 3 scores et les compare au hasard et à des
+  marches aléatoires (`--report` réaffiche `data/campaign.json`). Résultats dans le README.
 - `run.py` : `python -m backtest.run --symbol 1HZ50V --days 60 --min-score 85 --disable p2dro`.
 
 ---

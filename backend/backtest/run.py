@@ -14,6 +14,8 @@ Options :
   --no-null  Désactiver le test nul (plus rapide)
   --min-score       Score minimum pour entrer (75-95, défaut 80)
   --min-consensus   Stratégies d'accord minimum (3-6, défaut 3)
+  --min-rr          Ratio gain / risque minimum (1-5, défaut 2)
+  --no-guard        Ignorer la garde « volatilité extrême » du direct
   --disable         Stratégies ignorées, séparées par des virgules (ex : p2dro,smc)
 """
 
@@ -44,6 +46,10 @@ def main():
                         help="Score minimum pour entrer (75-95, défaut 80)")
     parser.add_argument("--min-consensus", type=int, default=None,
                         help="Stratégies d'accord minimum (3-6, défaut 3)")
+    parser.add_argument("--min-rr", type=float, default=None,
+                        help="Ratio gain / risque minimum (1-5, défaut 2)")
+    parser.add_argument("--no-guard", action="store_true",
+                        help="Ignorer la garde « volatilité extrême » du direct")
     parser.add_argument("--disable", default="",
                         help="Stratégies à ignorer, séparées par des virgules "
                              "(trend_pullback,breakout_retest,multi_timeframe,volatility_breakout,smc,p2dro)")
@@ -58,6 +64,8 @@ def main():
         cfg_data["min_score"] = args.min_score
     if args.min_consensus is not None:
         cfg_data["min_consensus"] = args.min_consensus
+    if args.min_rr is not None:
+        cfg_data["min_rr"] = args.min_rr
     disabled = [k.strip() for k in args.disable.split(",") if k.strip()]
     if disabled:
         cfg_data["enabled"] = {k: False for k in disabled}
@@ -69,6 +77,7 @@ def main():
     strat_config.set_config(cfg)
     logger.info(
         f"Stratégies : consensus ≥ {cfg.min_consensus}, score ≥ {cfg.min_score}, "
+        f"ratio min 1:{cfg.min_rr:g}, "
         f"ignorées={disabled or 'aucune'}"
     )
 
@@ -93,6 +102,7 @@ def main():
         candles_by_gran=candles_by_gran,
         symbol=args.symbol,
         cost_pct=cost_pct,
+        ignore_unstable=args.no_guard,
     )
     logger.info(
         f"  Terminé : {len(result.signal_trades)} signaux détectés "

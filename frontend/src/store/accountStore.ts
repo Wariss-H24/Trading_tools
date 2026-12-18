@@ -4,7 +4,7 @@
  * Le serveur garde lui-même un cache de 10 s (une connexion Deriv pour les 3 routes).
  */
 import { create } from 'zustand'
-import { API_URL } from '../utils/api'
+import { apiFetch } from '../utils/api'
 
 export interface AccountInfo {
   loginid: string
@@ -83,7 +83,7 @@ export const useAccountStore = create<AccountState>()((set, get) => ({
     inFlight = (async () => {
       if (!get().info) set({ status: 'loading' })
       try {
-        const infoRes = await fetch(`${API_URL}/account/info`)
+        const infoRes = await apiFetch(`/account/info`)
         if (infoRes.status === 401) {
           set({ status: 'not_configured', error: await detail(infoRes), info: null })
           return
@@ -95,8 +95,8 @@ export const useAccountStore = create<AccountState>()((set, get) => ({
         const info = (await infoRes.json()) as AccountInfo
         // Même cache serveur : ces deux appels ne rouvrent pas de connexion Deriv
         const [posRes, txRes] = await Promise.all([
-          fetch(`${API_URL}/account/positions`),
-          fetch(`${API_URL}/account/transactions?limit=25`),
+          apiFetch(`/account/positions`),
+          apiFetch(`/account/transactions?limit=25`),
         ])
         const positions = posRes.ok ? ((await posRes.json()).positions ?? []) : get().positions
         const transactions = txRes.ok ? ((await txRes.json()).transactions ?? []) : get().transactions

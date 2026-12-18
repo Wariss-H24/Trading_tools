@@ -3,7 +3,7 @@
  */
 import { useEffect, useRef } from 'react'
 import { useMarketStore, type Analysis, type Timeframe, type OHLCCandle } from '../store/marketStore'
-import { WS_URL, API_URL } from '../utils/api'
+import { WS_URL, apiFetch } from '../utils/api'
 
 const RECONNECT_DELAY = 3000
 const PING_INTERVAL   = 10_000  // envoie un ping toutes les 10s
@@ -57,7 +57,7 @@ export function useWebSocket() {
         // Synchroniser le symbole sauvegardé avec le backend au démarrage
         const savedSymbol = useMarketStore.getState().currentSymbol
         if (savedSymbol && savedSymbol !== '1HZ50V') {
-          fetch(`${API_URL}/settings/symbol?symbol=${savedSymbol}`, { method: 'POST' })
+          apiFetch(`/settings/symbol?symbol=${savedSymbol}`, { method: 'POST' })
             .catch(() => {/* silencieux si le backend n'est pas encore prêt */})
         }
       }

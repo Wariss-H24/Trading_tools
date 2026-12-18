@@ -26,7 +26,7 @@ Seuil d'entrée : ≥ 75/100
 
 from typing import Optional
 from app.analysis.strategies.base import StrategySignal, score_label
-from app.analysis.indicators import rsi as calc_rsi
+from app.analysis.indicators import rsi_tail
 
 
 # ─────────────────────────────────────────────
@@ -119,11 +119,7 @@ def _detect_bullish_divergence(
     if len(closes) < rsi_period + lookback + 2:
         return False, ""
 
-    rsi_vals = []
-    for i in range(len(closes) - lookback, len(closes)):
-        sub = closes[:i + 1]
-        r = calc_rsi(sub, rsi_period)
-        rsi_vals.append(r if r is not None else 50.0)
+    rsi_vals = [r if r is not None else 50.0 for r in rsi_tail(closes, lookback, rsi_period)]
 
     prices_window = closes[-lookback:]
 
@@ -165,11 +161,7 @@ def _detect_bearish_divergence(
     if len(closes) < rsi_period + lookback + 2:
         return False, ""
 
-    rsi_vals = []
-    for i in range(len(closes) - lookback, len(closes)):
-        sub = closes[:i + 1]
-        r = calc_rsi(sub, rsi_period)
-        rsi_vals.append(r if r is not None else 50.0)
+    rsi_vals = [r if r is not None else 50.0 for r in rsi_tail(closes, lookback, rsi_period)]
 
     prices_window = closes[-lookback:]
 

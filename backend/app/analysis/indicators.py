@@ -32,12 +32,6 @@ def ema_series(prices: list[float], period: int) -> list[float]:
     return series
 
 
-def sma(prices: list[float], period: int) -> Optional[float]:
-    """SMA — Simple Moving Average."""
-    if len(prices) < period:
-        return None
-    return round(sum(prices[-period:]) / period, 4)
-
 
 # ─────────────────────────────────────────────
 # MOMENTUM
@@ -45,21 +39,33 @@ def sma(prices: list[float], period: int) -> Optional[float]:
 
 def rsi(prices: list[float], period: int = 14) -> Optional[float]:
     """RSI — Relative Strength Index (Wilder's smoothing)."""
-    if len(prices) < period + 1:
-        return None
-    gains, losses = [], []
-    for i in range(1, len(prices)):
+    return rsi_tail(prices, 1, period)[-1]
+
+
+def rsi_tail(prices: list[float], count: int, period: int = 14) -> list[Optional[float]]:
+    """
+    Les `count` dernières valeurs du RSI, en une seule passe
+    (identique à rsi(prices[:i + 1]) pour chacune des `count` dernières bougies).
+    """
+    n = len(prices)
+    out: list[Optional[float]] = []
+    ag = al = 0.0
+    first = n - count   # premier index à renvoyer
+    for i in range(1, n):
         d = prices[i] - prices[i - 1]
-        gains.append(max(d, 0))
-        losses.append(max(-d, 0))
-    ag = sum(gains[:period]) / period
-    al = sum(losses[:period]) / period
-    for i in range(period, len(gains)):
-        ag = (ag * (period - 1) + gains[i]) / period
-        al = (al * (period - 1) + losses[i]) / period
-    if al == 0:
-        return 100.0
-    return round(100 - (100 / (1 + ag / al)), 2)
+        gain, loss = (d, 0) if d > 0 else (0, -d)
+        if i <= period:
+            ag += gain
+            al += loss
+            if i == period:
+                ag /= period
+                al /= period
+        else:
+            ag = (ag * (period - 1) + gain) / period
+            al = (al * (period - 1) + loss) / period
+        if i >= first and i >= period:
+            out.append(100.0 if al == 0 else round(100 - (100 / (1 + ag / al)), 2))
+    return [None] * (count - len(out)) + out
 
 
 def macd(
@@ -117,8 +123,12 @@ def atr(
         return None
     trs = []
     for i in range(1, len(closes)):
+        # = max(H-L, |H-Cprev|, |L-Cprev|), sans appels de fonction (boucle très sollicitée)
         h, l, cp = highs[i], lows[i], closes[i - 1]
-        trs.append(max(h - l, abs(h - cp), abs(l - cp)))
+        tr, up, down = h - l, h - cp, cp - l
+        if up > tr:
+            tr = up
+        trs.append(down if down > tr else tr)
     val = sum(trs[:period]) / period
     for tr in trs[period:]:
         val = (val * (period - 1) + tr) / period

@@ -7,7 +7,7 @@ import asyncio
 import logging
 import time
 
-from fastapi import Body, FastAPI, HTTPException
+from fastapi import Body, Depends, FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.candle_store import TIMEFRAMES
@@ -15,6 +15,7 @@ from app.config import settings
 from app import live_state
 from app.connection_manager import manager
 from app.deriv_client import DerivClient, on_tick
+from app.security import require_access
 from app.tick_store import Tick, tick_store
 
 import colorlog
@@ -55,10 +56,10 @@ app = FastAPI(
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.allowed_origins,
-    allow_origin_regex=settings.allowed_origin_regex,
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origin_regex=settings.allowed_origin_regex or None,
+    allow_credentials=False,   # pas de cookies
+    allow_methods=["GET", "POST", "DELETE"],
+    allow_headers=["Content-Type", "X-Access-Key"],
 )
 
 from app.routers import market
@@ -316,22 +317,14 @@ async def health():
 
 
 @app.get("/analysis")
-async def get_analysis(amount: float | None = None):
-    """Retourne la dernière analyse MTF complète."""
-    if amount is None and live_state.last_analysis:
-        return live_state.last_analysis
-    from app.analysis.engine import analyze
-    result = analyze(symbol=_current_symbol, base_amount=amount or live_state.base_amount)
-    if not result:
-        return {"status": "no_data"}
-    return result.to_dict()
+async def get_analysis():
+    """Retourne la dernière analyse MTF complète (sans la relancer : lecture seule)."""
+    return live_state.last_analysis or {"status": "no_data"}
 
 
-@app.post("/settings/amount")
-async def set_base_amount(amount: float):
+@app.post("/settings/amount", dependencies=[Depends(require_access)])
+async def set_base_amount(amount: float = Query(ge=1, le=1e9, allow_inf_nan=False)):
     """Met à jour le montant de base de l'utilisateur."""
-    if amount < 1:
-        return {"error": "Montant minimum : 1$"}
     live_state.base_amount = amount
     return {"status": "ok", "base_amount": live_state.base_amount}
 
@@ -347,7 +340,7 @@ async def get_strategy_settings():
     return strat_config.get_config().to_dict()
 
 
-@app.post("/settings/strategies")
+@app.post("/settings/strategies", dependencies=[Depends(require_access)])
 async def set_strategy_settings(payload: dict = Body(...)):
     """Met à jour le consensus des stratégies (valeurs bornées côté serveur)."""
     from app.analysis.strategies import config as strat_config
@@ -366,7 +359,7 @@ async def set_strategy_settings(payload: dict = Body(...)):
     return {"status": "ok", "config": cfg.to_dict()}
 
 
-@app.post("/settings/symbol")
+@app.post("/settings/symbol", dependencies=[Depends(require_access)])
 async def set_symbol(symbol: str):
     """Change l'actif surveillé, vide les stores et force une reconnexion."""
     from app.assets import ASSETS

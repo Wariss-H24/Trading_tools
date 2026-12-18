@@ -13,7 +13,7 @@ import { useStrategySyncStatus } from '../hooks/useStrategySync'
 import { AssetSelector } from '../components/AssetSelector'
 import { CapitalSettings } from '../components/CapitalSettings'
 import { playBeep } from '../hooks/useNotifications'
-import { API_URL } from '../utils/api'
+import { API_URL, apiFetch, getAccessKey, setAccessKey } from '../utils/api'
 import { changeSymbol } from '../utils/assets'
 import { LotSpecsSection } from '../components/settings/LotSpecsSection'
 
@@ -211,6 +211,33 @@ function NotificationPermissionRow() {
   )
 }
 
+function AccessKeyRow() {
+  const [key, setKey] = useState(getAccessKey)
+  const [state, setState] = useState<'idle' | 'checking' | 'ok' | 'refused' | 'offline'>('idle')
+  const save = async () => {
+    setAccessKey(key.trim())
+    setState('checking')
+    try {
+      const res = await apiFetch('/account/status')
+      setState(res.ok ? 'ok' : 'refused')
+    } catch {
+      setState('offline')
+    }
+  }
+  const msg = { idle: null, checking: '…', ok: 'Accès autorisé', refused: 'Clé refusée', offline: 'Serveur injoignable' }[state]
+  return (
+    <Row label="Clé d'accès du serveur"
+      hint="Nécessaire seulement si le serveur est en ligne (APP_ACCESS_KEY). Gardée dans ce navigateur, jamais exportée.">
+      <form className="flex flex-wrap items-center gap-2" onSubmit={e => { e.preventDefault(); void save() }}>
+        <input type="password" autoComplete="off" value={key} onChange={e => { setKey(e.target.value); setState('idle') }}
+          className="input-base w-48" aria-label="Clé d'accès du serveur" placeholder="Aucune" />
+        <button type="submit" className="btn py-2 text-xs">Enregistrer</button>
+        {msg && <span role="status" className={`chip ${state === 'ok' ? 'chip-success' : state === 'checking' ? '' : 'chip-danger'}`}>{msg}</span>}
+      </form>
+    </Row>
+  )
+}
+
 type Health = { deriv_connected: boolean; clients_connected: number; ticks_stored: number; candles: Record<string, number> }
 
 function SystemStatus() {
@@ -287,7 +314,7 @@ export function SettingsView() {
       const amount = Number(data.market?.baseAmount)
       if (amount >= 1) {
         useMarketStore.getState().setBaseAmount(amount)
-        fetch(`${API_URL}/settings/amount?amount=${amount}`, { method: 'POST' }).catch(() => {})
+        apiFetch(`/settings/amount?amount=${amount}`, { method: 'POST' }).catch(() => {})
       }
       if (typeof data.market?.currentSymbol === 'string') await changeSymbol(data.market.currentSymbol)
       setToast('Paramètres importés')
@@ -422,6 +449,7 @@ export function SettingsView() {
 
         <Section id="systeme" title="Système" desc={`Serveur : ${API_URL}`}>
           <SystemStatus />
+          <AccessKeyRow />
         </Section>
       </div>
 

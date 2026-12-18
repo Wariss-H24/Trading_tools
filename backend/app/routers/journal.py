@@ -4,8 +4,9 @@ Routes REST pour le journal de forward test.
 import sqlite3
 import sys
 from pathlib import Path
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 from app.journal import journal, DB_PATH
+from app.security import require_access
 
 # Import stats.py depuis backend/ (hors package app)
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
@@ -104,7 +105,7 @@ async def get_trades(limit: int = 50, symbol: str = None, kind: str = None):
     return {"trades": [dict(r) for r in rows]}
 
 
-@router.delete("/reset")
+@router.delete("/reset", dependencies=[Depends(require_access)])
 async def reset_journal():
     """Vide le journal (utile pour repartir d'un test propre)."""
     if not DB_PATH.exists():

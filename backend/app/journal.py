@@ -92,8 +92,11 @@ class Journal:
             if not result.confirmation_ok:
                 self._reject("signal non confirmé (3 bougies M15)")
                 return
-            if not result.signal_locked:
-                self._reject("signal non verrouillé")
+            # Un signal vient d'être verrouillé quand signal_remaining > 0. signal_locked ne
+            # devient vrai qu'aux ticks suivants, où le plan de position n'est plus fourni :
+            # l'exiger ici empêchait tout enregistrement.
+            if result.signal_remaining <= 0:
+                self._reject("confiance < 60")
                 return
             if pos is None or pos.total_stake <= 0:
                 self._reject("mise = 0")

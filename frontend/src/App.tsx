@@ -17,6 +17,7 @@ import { AccountWidget } from './components/AccountWidget'
 import { AlertToasts } from './components/ui/AlertToasts'
 import { Sidebar, type AppView } from './components/Sidebar'
 import { IconMenu } from './components/Icon'
+import { AccessBanner } from './components/AccessBanner'
 import { OfflineBanner } from './components/OfflineBanner'
 import { useOnlineStatus } from './hooks/useOnlineStatus'
 import { HomeView } from './views/HomeView'
@@ -294,6 +295,7 @@ export default function App() {
         {/* ── Contenu ── */}
         <main className={`flex-1 w-full ${isHome ? 'pt-20' : 'px-4 sm:px-6 py-6 max-w-7xl mx-auto'}`}>
           <OfflineBanner isOffline={!isOnline} isHome={isHome} />
+          {!isHome && <AccessBanner onOpenSettings={() => setView('settings')} />}
           <Suspense fallback={<ViewFallback />}>
             {view === 'home'      && <HomeView onNavigate={setView} />}
             {view === 'dashboard' && <DashboardView />}

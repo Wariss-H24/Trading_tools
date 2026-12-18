@@ -3,10 +3,11 @@ Routes REST pour les données du compte Deriv.
 Chaque endpoint ouvre sa propre connexion WebSocket dédiée.
 """
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from app.account import account_manager
+from app.security import require_access
 
-router = APIRouter(prefix="/account", tags=["account"])
+router = APIRouter(prefix="/account", tags=["account"], dependencies=[Depends(require_access)])
 
 
 def _check_token():
@@ -52,7 +53,7 @@ async def get_positions():
 
 
 @router.get("/transactions")
-async def get_transactions(limit: int = 20):
+async def get_transactions(limit: int = Query(20, ge=1, le=200)):
     """Historique des transactions récentes."""
     _check_token()
     if not await account_manager.refresh():
@@ -79,28 +80,3 @@ async def connect_account():
         "status": "failed",
         "error": account_manager.get_status().get("error"),
     }
-
-
-@router.post("/set-token")
-async def set_token(body: dict):
-    """
-    Définit le token API Deriv depuis l'interface frontend.
-    Le token est stocké en mémoire uniquement (non persisté sur disque).
-    """
-    token = body.get("token", "").strip()
-    if not token:
-        raise HTTPException(status_code=400, detail="Token manquant")
-
-    # Mettre à jour le token en mémoire
-    settings.set_token(token)
-    account_manager.invalidate()
-
-    # Tester immédiatement
-    info = await account_manager.fetch_account_info()
-    if info:
-        return {"status": "connected", "loginid": info.loginid}
-
-    raise HTTPException(
-        status_code=401,
-        detail=account_manager.get_status().get("error") or "Token invalide",
-    )

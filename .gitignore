@@ -60,3 +60,4 @@ desktop.ini
 
 # Cache du backtest (données Deriv téléchargées)
 backend/data/cache/
+backend/data/*.json

@@ -2,7 +2,7 @@
  * Catalogue des actifs affichés + changement d'actif côté backend.
  */
 import { useMarketStore } from '../store/marketStore'
-import { API_URL } from './api'
+import { apiFetch } from './api'
 
 export interface AssetItem { symbol: string; label: string }
 
@@ -48,13 +48,18 @@ export function assetLabel(symbol: string): string {
   return ALL.find(a => a.symbol === symbol)?.label ?? symbol
 }
 
-/** Demande au backend de surveiller un autre actif puis vide l'état local. */
-export async function changeSymbol(symbol: string): Promise<void> {
-  const store = useMarketStore.getState()
-  if (symbol === store.currentSymbol) return
+/**
+ * Demande au backend de surveiller un autre actif puis vide l'état local.
+ * Renvoie false si le serveur refuse : sans ça l'interface afficherait le nouvel
+ * actif avec les prix de l'ancien. Serveur injoignable : le choix est gardé et
+ * renvoyé à la reconnexion.
+ */
+export async function changeSymbol(symbol: string): Promise<boolean> {
+  if (symbol === useMarketStore.getState().currentSymbol) return true
   try {
-    await fetch(`${API_URL}/settings/symbol?symbol=${encodeURIComponent(symbol)}`, { method: 'POST' })
-  } finally {
-    useMarketStore.getState().setCurrentSymbol(symbol)
-  }
+    const res = await apiFetch(`/settings/symbol?symbol=${encodeURIComponent(symbol)}`, { method: 'POST' })
+    if (!res.ok) return false
+  } catch { /* injoignable : voir ci-dessus */ }
+  useMarketStore.getState().setCurrentSymbol(symbol)
+  return true
 }

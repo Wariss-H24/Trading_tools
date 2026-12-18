@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { useMarketStore } from '../store/marketStore'
-import { API_URL } from '../utils/api'
-import { BOOM, CRASH, VOLATILITY } from '../utils/assets'
+import { BOOM, CRASH, VOLATILITY, changeSymbol } from '../utils/assets'
 
 interface Props { onSelect: (symbol: string) => void }
 
@@ -13,9 +12,8 @@ export function AssetSelector({ onSelect }: Props) {
     if (symbol === currentSymbol) return
     setLoading(symbol)
     try {
-      await fetch(`${API_URL}/settings/symbol?symbol=${symbol}`, { method: 'POST' })
-      onSelect(symbol)
-    } catch { onSelect(symbol) }
+      if (await changeSymbol(symbol)) onSelect(symbol)
+    }
     finally { setLoading(null) }
   }
 

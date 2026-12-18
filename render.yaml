@@ -10,8 +10,10 @@ services:
         value: "1089"
       - key: DERIV_API_TOKEN
         sync: false          # à renseigner manuellement dans le dashboard Render
+      - key: APP_ACCESS_KEY
+        generateValue: true  # à copier du dashboard Render vers Paramètres → Système
       - key: ALLOWED_ORIGINS
-        value: '["https://deriv-ai-trading-assistant.vercel.app","http://localhost:5173"]'
+        value: '["https://deriv-ai-trading-assistant.vercel.app"]'
       - key: RENDER_EXTERNAL_URL
         fromService:
           type: web

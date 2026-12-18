@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useMarketStore } from '../store/marketStore'
 import { useShallow } from 'zustand/react/shallow'
-import { API_URL } from '../utils/api'
+import { apiFetch } from '../utils/api'
 
 const RISK_LEVELS = [
   { label: 'Conservateur', pct: 1, color: 'text-emerald-300', border: 'border-emerald-500/25', bg: 'bg-emerald-500/[0.08]' },
@@ -26,7 +26,10 @@ export function CapitalSettings() {
   const handleSave = async () => {
     const val = parseFloat(input)
     if (isNaN(val) || val < 1) return
-    try { await fetch(`${API_URL}/settings/amount?amount=${val}`, { method: 'POST' }) } catch {}
+    try {
+      const res = await apiFetch(`/settings/amount?amount=${val}`, { method: 'POST' })
+      if (!res.ok) return   // refus : AccessBanner en donne la raison
+    } catch { /* serveur injoignable : on garde la valeur localement */ }
     setBaseAmount(val)
     setSaved(true)
     setTimeout(() => setSaved(false), 2500)

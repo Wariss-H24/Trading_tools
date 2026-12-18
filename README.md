@@ -90,7 +90,6 @@ Interface : `http://localhost:5173`
 | `npm run lint` | frontend | Lint (oxlint) |
 | `python stats.py` | backend | Statistiques du journal (signal vs contrôle) |
 | `python -m backtest.run` | backend | Backtest (voir plus bas) |
-| `python test_ws.py` | backend | Diagnostic de la connexion Deriv |
 
 ---
 
@@ -101,10 +100,10 @@ deriv-ai-trading-assistant/
 ├── backend/
 │   ├── run.py                       # Lance uvicorn (app.main:app)
 │   ├── stats.py                     # Stats du journal en ligne de commande
-│   ├── test_ws.py                   # Diagnostic WebSocket Deriv
 │   ├── app/
 │   │   ├── main.py                  # FastAPI, démarrage, cadence d'analyse, /settings/*
 │   │   ├── config.py                # Variables d'environnement (.env)
+│   │   ├── security.py              # Clé d'accès et contrôle de l'origine
 │   │   ├── deriv_client.py          # Client Deriv (polling des ticks + bougies)
 │   │   ├── tick_store.py            # 500 derniers ticks
 │   │   ├── candle_store.py          # Bougies OHLC par TF (1min/5min/15min/30min/1h)
@@ -136,7 +135,7 @@ deriv-ai-trading-assistant/
 │   │           ├── volatility_breakout.py
 │   │           ├── smc.py
 │   │           └── p2dro.py
-│   ├── backtest/                    # run.py, engine.py, data_fetcher.py, report.py
+│   ├── backtest/                    # run.py, campaign.py, engine.py, data_fetcher.py, report.py
 │   └── data/                        # journal.db + cache du backtest (non versionnés)
 │
 └── frontend/
@@ -296,8 +295,11 @@ Les réglages sont enregistrés dans le navigateur (`localStorage`, clé `tt-set
 | GET | `/assets` | Catalogue des actifs |
 | GET | `/account/status` · `/account/info` | Statut et solde du compte |
 | GET | `/account/positions` · `/account/transactions?limit=N` | Positions et historique |
-| POST | `/account/connect` · `/account/set-token` | Reconnexion / token saisi dans l'interface (gardé en mémoire uniquement) |
+| POST | `/account/connect` | Reconnexion au compte |
 | GET | `/journal/stats` · `/journal/trades` · `/journal/funnel` | Journal de forward test |
+| DELETE | `/journal/reset` | Vider le journal |
+
+**Routes protégées** (`app/security.py`) : tout `/account/*`, les `POST /settings/*` et `DELETE /journal/reset`. Sans `APP_ACCESS_KEY`, elles ne répondent qu'à la machine locale ; avec, il faut l'en-tête `X-Access-Key`. Le WebSocket refuse les sites absents de `ALLOWED_ORIGINS`.
 
 ### Messages WebSocket envoyés au navigateur
 
@@ -341,11 +343,28 @@ python -m backtest.run --min-score 85 --min-consensus 4 --disable p2dro,smc
 | `--cost` | Commission en % |
 | `--refresh` | Ignorer le cache `backend/data/cache/` |
 | `--no-null` | Désactiver le test nul (entrées aléatoires) |
-| `--min-score` / `--min-consensus` / `--disable` | Mêmes réglages que la page Paramètres |
+| `--no-guard` | Ignorer la garde « volatilité extrême » du direct |
+| `--min-score` / `--min-consensus` / `--min-rr` / `--disable` | Mêmes réglages que la page Paramètres |
 
-Le backtest n'entre que lorsque le moteur valide (`enter_now`), comme en direct. Il est lent : comptez environ une heure pour 40 jours.
+Le backtest rejoue directement `analyze()`, le moteur du direct, à chaque clôture M1 : mêmes filtres, mêmes TP/SL, même durée maximum que le journal. Les bougies M5 à H1 en cours sont reconstruites minute par minute, donc le moteur ne voit jamais leur clôture future. Comptez environ 20 minutes pour 44 jours.
 
-**Résultats actuels (1HZ50V, environ 44 jours)** : aucune stratégie seule ni aucun consensus ne bat nettement le hasard (R moyen entre −0,2 et +0,05, du même ordre que l'incertitude). Avec consensus 3 + score 80 + mode strict, le moteur **n'a émis aucun signal** sur environ 35 jours : plusieurs stratégies d'accord au même instant est un événement très rare. Prochaines pistes : tester Boom/Crash et Step Index, et un consensus sur une fenêtre glissante.
+`python -m backtest.campaign` mesure les 17 actifs avec trois ratios et trois scores minimum, et les compare au hasard (`--report` réaffiche le dernier résultat).
+
+**Résultats actuels (17 actifs, 44 jours, décembre 2026)** — R moyen par trade au ratio 1:2, avec intervalle à 95 % :
+
+| Mesure | Trades | Gagnants | R brut | R net (coût estimé déduit) |
+|---|---:|---:|---:|---:|
+| Moteur du direct (score ≥ 80) | 39 | 41 % | −0,01 ± 0,42 | −0,20 ± 0,43 |
+| Même moteur sans les gardes de volatilité | 88 | 38 % | −0,09 ± 0,27 | −0,22 ± 0,27 |
+| Au moins 2 stratégies d'accord | 5 237 | 40 % | −0,00 ± 0,03 | −0,13 ± 0,03 |
+| Hasard | 27 977 | 40 % | −0,03 ± 0,02 | −0,17 ± 0,02 |
+
+- **Aucun avantage démontré.** Avant coûts, « 2 d'accord » est proche de zéro. Après coûts, il est perdant, tout comme chacune des 6 stratégies seules, aux ratios 1:1,5, 1:2 et 1:3.
+- Le moteur complet émet trop peu de signaux (39) pour conclure : l'incertitude reste très large.
+- Les gardes de volatilité bloquent **100 % des analyses sur 9 actifs sur 17** : V50, V75 et V100 (normaux et 1s), Boom 300, Crash 300 et Step Index. Aucun signal n'y est possible.
+- Les résultats par actif portent sur de petits échantillons : un actif positif isolé n'est pas une preuve.
+
+Les mesures antérieures à cette campagne sont à ignorer : l'ancien backtest voyait la clôture future des bougies en cours.
 
 ---
 
@@ -359,6 +378,7 @@ DERIV_API_TOKEN=            # optionnel : token « pat_… » pour le solde et l
 # DERIV_ACCOUNT_APP_ID=     # App ID réservé au compte si DERIV_APP_ID reste à 1089
 # DERIV_ACCOUNT_TYPE=demo   # demo (défaut) ou real ; DERIV_ACCOUNT_ID=DOT… pour un compte précis
 ALLOWED_ORIGINS=["http://localhost:5173","http://localhost:3000"]
+APP_ACCESS_KEY=             # vide en local ; obligatoire en ligne (voir Production)
 # DERIV_WS_URL=wss://api.derivws.com/trading/v1/options/ws/public   (valeur par défaut)
 # DERIV_DEBUG_RAW=1          # journaliser chaque message brut Deriv
 ```
@@ -386,8 +406,8 @@ VITE_WS_URL=ws://localhost:8000      # URL du backend, sans /market/ws
 
 ### Production
 
-- **Backend** : Render (`render.yaml`), commande `uvicorn app.main:app --host 0.0.0.0 --port $PORT`. Renseigner `DERIV_API_TOKEN` (et l'App ID de l'application) dans le tableau de bord Render.
-- **Frontend** : Vercel (`frontend/vercel.json`). Les domaines `*.vercel.app` sont autorisés par CORS.
+- **Backend** : Render (`render.yaml`), commande `uvicorn app.main:app --host 0.0.0.0 --port $PORT`. Renseigner `DERIV_API_TOKEN` (et l'App ID de l'application) dans le tableau de bord Render. `APP_ACCESS_KEY` y est générée automatiquement : la copier dans **Paramètres → Système** de l'interface. Ne jamais la mettre dans une variable `VITE_*`, qui serait visible dans le JavaScript public.
+- **Frontend** : Vercel (`frontend/vercel.json`). Seules les adresses exactes de `ALLOWED_ORIGINS` sont acceptées : y ajouter celle du frontend si elle change.
 
 ---
 

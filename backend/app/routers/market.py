@@ -12,6 +12,7 @@ from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from app.candle_store import TIMEFRAMES, candle_store
 from app import live_state
 from app.connection_manager import dumps, manager
+from app.security import websocket_allowed
 from app.tick_store import tick_store
 
 logger = logging.getLogger(__name__)
@@ -28,6 +29,10 @@ async def websocket_market(websocket: WebSocket):
     WebSocket endpoint pour le frontend.
     Envoie snapshot + tick initial dès la connexion.
     """
+    if not websocket_allowed(websocket):
+        logger.warning("WebSocket refusé : origine non autorisée")
+        await websocket.close(code=1008)
+        return
     await manager.connect(websocket)
 
     try:

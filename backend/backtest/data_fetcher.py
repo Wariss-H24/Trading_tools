@@ -103,7 +103,13 @@ async def fetch_m1_candles(
     max_pages   = (days // 3) + 2  # sécurité
 
     for page in range(max_pages):
-        candles = await _fetch_candles_page(symbol, start_ts, current_end, count=5000)
+        # Une page vide peut être une simple coupure : sans nouvel essai, l'historique
+        # serait tronqué ET mis en cache.
+        for attempt in range(4):
+            candles = await _fetch_candles_page(symbol, start_ts, current_end, count=5000)
+            if candles:
+                break
+            await asyncio.sleep(2 * (attempt + 1))
         if not candles:
             logger.warning(f"[FETCH] Page {page+1} vide — arrêt")
             break
