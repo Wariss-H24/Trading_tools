@@ -394,7 +394,7 @@ def analyze(symbol, base_amount):
 ```
 
 **Les gardes** sont les filtres de sécurité qui bloquent les faux signaux :
-1. Volatilité extrême → stop
+1. Volatilité extrême (ATR ≥ 2× la moyenne de l'actif, 3× en M1) → stop
 2. Structure contradictoire → stop
 3. Scorer bloqué → stop
 3b. Mode strict : consensus ou score minimum non atteint → stop
@@ -458,7 +458,7 @@ analyse (`/journal/funnel`) pour comprendre pourquoi aucun signal ne sort.
 | `ATR` | Mesure combien le prix bouge en moyenne — sert à calibrer TP/SL |
 | `ADX` | Mesure si le marché est en tendance ou en range — filtre les faux signaux |
 | `FVG` | Zone de prix "vide" que le marché tend à combler — niveau d'entrée optimal |
-| `Signal Lock` | Le signal est figé pendant 10-15 min pour éviter les changements parasites |
+| `Signal Lock` | Le signal et son plan (entrée, TP, SL, mise) sont figés 10-15 min, au plus jusqu'à la prochaine bougie M15 ; le SL, le TP ou une invalidation le libère |
 | `Confirmation` | 3 bougies consécutives doivent valider avant d'entrer — réduit les faux signaux |
 | `Consensus` | Plusieurs stratégies indépendantes doivent indiquer la même direction (3 minimum) |
 | `Contrôle inverse` | Trade opposé ouvert en même temps que le signal — sert à mesurer l'avantage réel |

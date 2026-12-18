@@ -151,28 +151,24 @@ def bollinger_bands(
     }
 
 
-def volatility_regime(
-    highs: list[float],
-    lows: list[float],
-    closes: list[float],
-    period: int = 14,
-) -> dict:
+def volatility_ratio(
+    highs: list[float], lows: list[float], closes: list[float],
+    atr_val: Optional[float] = None,
+) -> Optional[float]:
     """
-    Classe le marché :
-      calm     → ATR% < 0.05%
-      normal   → ATR% < 0.20%
-      unstable → ATR% >= 0.20%
+    ATR actuel ÷ amplitude moyenne des bougies en mémoire (1.0 = volatilité habituelle).
+
+    Comparer l'actif à lui-même marche pour tous les actifs et tous les timeframes :
+    un seuil fixe en % du prix jugeait le V75 toujours « extrême » et le V10 jamais.
     """
-    atr_val = atr(highs, lows, closes, period)
-    if atr_val is None or not closes:
-        return {"regime": "unknown", "label": "Données insuffisantes", "atr_pct": None}
-    atr_pct = (atr_val / closes[-1]) * 100
-    if atr_pct < 0.05:
-        return {"regime": "calm",     "label": "Calme",       "atr_pct": round(atr_pct, 4)}
-    elif atr_pct < 0.20:
-        return {"regime": "normal",   "label": "Normal",      "atr_pct": round(atr_pct, 4)}
-    else:
-        return {"regime": "unstable", "label": "Instable ⚠",  "atr_pct": round(atr_pct, 4)}
+    atr_val = atr_val or atr(highs, lows, closes, 14)
+    n = len(closes) - 1
+    if not atr_val or n < 1:
+        return None
+    total = sum(
+        max(highs[i], closes[i - 1]) - min(lows[i], closes[i - 1]) for i in range(1, n + 1)
+    )
+    return atr_val / (total / n) if total > 0 else None
 
 
 # ─────────────────────────────────────────────

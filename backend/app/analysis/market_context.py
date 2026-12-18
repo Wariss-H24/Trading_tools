@@ -14,6 +14,8 @@ Il est recalculé à chaque nouvelle bougie M15.
 from dataclasses import dataclass
 from typing import Optional
 
+from app.analysis.indicators import volatility_ratio
+
 
 @dataclass
 class MarketContext:
@@ -173,14 +175,15 @@ def _detect_phase(
     return "ranging", "Marché sans direction claire", 30, duration
 
 
-def _volatility_level(atr_pct: Optional[float]) -> tuple[str, str]:
-    if atr_pct is None:
+def _volatility_level(ratio: Optional[float]) -> tuple[str, str]:
+    """Niveau selon l'ATR M15 rapporté à la moyenne de l'actif (voir volatility_ratio)."""
+    if ratio is None:
         return "unknown", "Inconnue"
-    if atr_pct < 0.03:
+    if ratio < 0.8:
         return "low",     "Faible — conditions calmes"
-    elif atr_pct < 0.10:
+    elif ratio < 1.2:
         return "medium",  "Modérée — conditions normales"
-    elif atr_pct < 0.25:
+    elif ratio < 2.0:
         return "high",    "Élevée — prudence recommandée"
     else:
         return "extreme", "Extrême ⚠ — risque maximal"
@@ -230,7 +233,7 @@ def compute_market_context(
         structure=structure,
     )
 
-    vol_regime, vol_label = _volatility_level(atr_pct)
+    vol_regime, vol_label = _volatility_level(volatility_ratio(highs, lows, closes, atr_val))
 
     return MarketContext(
         phase=phase,

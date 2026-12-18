@@ -85,6 +85,9 @@ class Journal:
             self.analyses += 1
             self._report(float(result.timestamp))
             pos = result.position
+            # Signal déjà journalisé à son émission : les ticks suivants le réaffichent seulement
+            if result.signal_locked:
+                return
             if result.signal not in ("BUY", "SELL"):
                 why = re.sub(r"\d+(\.\d+)?", "#", (result.why or "WAIT"))[:70]
                 self._reject(f"pas de signal : {why}")
@@ -92,9 +95,8 @@ class Journal:
             if not result.confirmation_ok:
                 self._reject("signal non confirmé (3 bougies M15)")
                 return
-            # Un signal vient d'être verrouillé quand signal_remaining > 0. signal_locked ne
-            # devient vrai qu'aux ticks suivants, où le plan de position n'est plus fourni :
-            # l'exiger ici empêchait tout enregistrement.
+            # Un signal vient d'être verrouillé quand signal_remaining > 0
+            # (signal_locked ne devient vrai qu'aux ticks suivants).
             if result.signal_remaining <= 0:
                 self._reject("confiance < 60")
                 return

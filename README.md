@@ -162,7 +162,7 @@ Tick reçu
  │           (invalidé → signal NEUTRE, verrou cassé)
  └─► NON → analyse complète
        ÉTAPE 1  Contexte M15 : phase, structure HH/HL ou LH/LL, volatilité
-                GARDE 1 : volatilité extrême → NE RIEN FAIRE
+                GARDE 1 : volatilité ≥ 2× la moyenne de l'actif (3× en M1) → NE RIEN FAIRE
        ÉTAPE 2  5 timeframes : EMA, RSI, MACD, ATR, ADX, Bollinger, S/R
                 Vote pondéré : 1h ×4 · 30min ×3 · 15min ×3 · 5min ×2 · 1min ×1
                 BUY/SELL si ≥ 3 TF alignés (signal faible si 2)
@@ -354,14 +354,14 @@ Le backtest rejoue directement `analyze()`, le moteur du direct, à chaque clôt
 
 | Mesure | Trades | Gagnants | R brut | R net (coût estimé déduit) |
 |---|---:|---:|---:|---:|
-| Moteur du direct (score ≥ 80) | 39 | 41 % | −0,01 ± 0,42 | −0,20 ± 0,43 |
+| Moteur avec les anciennes gardes de volatilité (score ≥ 80) | 39 | 41 % | −0,01 ± 0,42 | −0,20 ± 0,43 |
 | Même moteur sans les gardes de volatilité | 88 | 38 % | −0,09 ± 0,27 | −0,22 ± 0,27 |
 | Au moins 2 stratégies d'accord | 5 237 | 40 % | −0,00 ± 0,03 | −0,13 ± 0,03 |
 | Hasard | 27 977 | 40 % | −0,03 ± 0,02 | −0,17 ± 0,02 |
 
 - **Aucun avantage démontré.** Avant coûts, « 2 d'accord » est proche de zéro. Après coûts, il est perdant, tout comme chacune des 6 stratégies seules, aux ratios 1:1,5, 1:2 et 1:3.
 - Le moteur complet émet trop peu de signaux (39) pour conclure : l'incertitude reste très large.
-- Les gardes de volatilité bloquent **100 % des analyses sur 9 actifs sur 17** : V50, V75 et V100 (normaux et 1s), Boom 300, Crash 300 et Step Index. Aucun signal n'y est possible.
+- Pendant la mesure, les gardes de volatilité (seuils fixes en % du prix) bloquaient **toutes les analyses sur 9 actifs sur 17**. Elles comparent désormais chaque actif à sa propre moyenne : le moteur actuel se lit donc sur la ligne « sans les gardes ».
 - Les résultats par actif portent sur de petits échantillons : un actif positif isolé n'est pas une preuve.
 
 Les mesures antérieures à cette campagne sont à ignorer : l'ancien backtest voyait la clôture future des bougies en cours.

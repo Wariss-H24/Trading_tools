@@ -7,7 +7,7 @@ Moteur de décision — Flux professionnel complet :
 Ce module orchestre toutes les étapes dans l'ordre correct.
 """
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Optional
 import re
 
@@ -22,19 +22,19 @@ from app.analysis.price_action_confirm import (
 from app.analysis.indicators import (
     adx, atr, bollinger_bands, ema, macd,
     recommended_stake, rsi, support_resistance,
-    trend_strength, volatility_regime,
+    trend_strength, volatility_ratio,
     detect_fvg, FVG, nearest_fvg,
     detect_candle_pattern, detect_order_block, CandlePattern,
 )
 from app.analysis.market_context import MarketContext, compute_market_context
 from app.analysis.pending_order import PendingOrder, compute_pending_orders
 from app.analysis.position_manager import PositionPlan, compute_position, compute_tp_sl
-from app.analysis.signal_lock import SignalLockManager, signal_lock
+from app.analysis.signal_lock import LockedSignal, signal_lock
 from app.analysis.strategies.scorer import ScorerResult, run_all as run_strategies
 from app.analysis.strategies.config import get_config as get_strategy_config
-from app.assets import get_asset
+from app.assets import Asset, get_asset
 from app.candle_store import TIMEFRAMES, candle_store
-from app.tick_store import tick_store
+from app.tick_store import Tick, tick_store
 
 
 _EMOJI_RE = re.compile(r'[\U0001F300-\U0001FAFF\U00002300-\U000023FF\U00002600-\U000026FF\U00002700-\U000027BF\U00002B00-\U00002BFF\u200d\uFE0F]')
@@ -228,36 +228,28 @@ class MTFResult:
 # Analyse d'un seul timeframe
 # ─────────────────────────────────────────────
 
-# Seuils ATR% adaptés aux Synthetic Indices Deriv (plus volatils que le forex)
-_REGIME_THRESHOLDS: dict[str, tuple[float, float]] = {
-    # family -> (calm_max, normal_max)  au-delà = unstable
-    "volatility": (0.10, 0.50),
-    "boom":       (0.20, 0.80),
-    "crash":      (0.20, 0.80),
-    "step":       (0.02, 0.10),
-}
-_DEFAULT_THRESHOLDS = (0.10, 0.50)
-
-_current_asset_family: str = "volatility"   # mis à jour dans analyze()
+# Régime selon l'ATR rapporté à la moyenne de l'actif (voir volatility_ratio).
+# Mesuré sur 17 actifs × 44 jours : les indices Volatility et Step ne dépassent jamais 1.5.
+# En M1, les spikes normaux de Boom/Crash atteignent 2 à 3 : seuil plus haut.
+_CALM_RATIO = 0.8
+_UNSTABLE_RATIO = 2.0
+_UNSTABLE_RATIO_M1 = 3.0
 
 
 def _volatility_regime_synthetic(
     highs: list[float], lows: list[float], closes: list[float],
-    period: int = 14, family: str = "volatility",
+    atr_val: Optional[float], granularity: int,
 ) -> dict:
-    """Régime de volatilité calibré pour les Synthetic Indices."""
-    from app.analysis.indicators import atr as calc_atr
-    atr_val = calc_atr(highs, lows, closes, period)
-    if atr_val is None or not closes:
+    """Régime de volatilité d'un timeframe, relatif au niveau habituel de l'actif."""
+    ratio = volatility_ratio(highs, lows, closes, atr_val)
+    if ratio is None:
         return {"regime": "unknown", "label": "Données insuffisantes", "atr_pct": None}
-    atr_pct = (atr_val / closes[-1]) * 100
-    calm_max, normal_max = _REGIME_THRESHOLDS.get(family, _DEFAULT_THRESHOLDS)
-    if atr_pct < calm_max:
-        return {"regime": "calm",     "label": "Calme",       "atr_pct": round(atr_pct, 4)}
-    elif atr_pct < normal_max:
-        return {"regime": "normal",   "label": "Normal",      "atr_pct": round(atr_pct, 4)}
-    else:
-        return {"regime": "unstable", "label": "Instable ⚠",  "atr_pct": round(atr_pct, 4)}
+    atr_pct = round(atr_val / closes[-1] * 100, 4)
+    if ratio >= (_UNSTABLE_RATIO_M1 if granularity == 60 else _UNSTABLE_RATIO):
+        return {"regime": "unstable", "label": "Instable ⚠", "atr_pct": atr_pct}
+    if ratio < _CALM_RATIO:
+        return {"regime": "calm", "label": "Calme", "atr_pct": atr_pct}
+    return {"regime": "normal", "label": "Normal", "atr_pct": atr_pct}
 
 
 def _analyze_tf(granularity: int) -> Optional[TimeframeAnalysis]:
@@ -277,7 +269,7 @@ def _analyze_tf(granularity: int) -> Optional[TimeframeAnalysis]:
     bb   = bollinger_bands(closes, 20)
     sr   = support_resistance(highs, lows, 30)
     atr_v = atr(highs, lows, closes, 14)
-    vol   = _volatility_regime_synthetic(highs, lows, closes, 14, _current_asset_family)
+    vol   = _volatility_regime_synthetic(highs, lows, closes, atr_v, granularity)
     trend = trend_strength(e20, e50)
     price = closes[-1]
 
@@ -385,114 +377,12 @@ REGIME_PRIORITY = {"unstable": 3, "normal": 2, "calm": 1, "unknown": 0}
 TF_WEIGHT = {"1h": 4, "30min": 3, "15min": 3, "5min": 2, "1min": 1}
 
 
-def analyze(symbol: str = "R_50", base_amount: float = 100.0) -> Optional[MTFResult]:
-    global _current_asset_family
-    last = tick_store.last
-    if not last:
-        return None
-
-    signal_lock.increment_tick()
-    asset = get_asset(symbol)
-    _current_asset_family = asset.family
-
-    # Verrou basé sur M15 (cohérent avec l'analyse qui tourne sur M15)
-    candle_m15 = candle_store.last_candle(900)
-    current_candle_epoch = candle_m15.timestamp if candle_m15 else 0
-
-    # ── Signal verrouillé encore valide ? ──
-    if not signal_lock.should_recalculate(current_candle_epoch):
-        locked = signal_lock.current
-        if locked:
-            # Vérification d'invalidation tick par tick
-            tf_ref = None
-            for gran in [900, 300]:
-                closes = candle_store.get_closes(gran)
-                highs  = candle_store.get_highs(gran)
-                lows   = candle_store.get_lows(gran)
-                if len(closes) >= 27:
-                    tf_ref = {"closes": closes, "highs": highs, "lows": lows,
-                              "ema20": ema(closes, 20), "ema50": ema(closes, 50),
-                              "rsi14": rsi(closes, 14),
-                              "macd_h": macd(closes)["histogram"],
-                              "sr": support_resistance(highs, lows, 30),
-                              "atr": atr(highs, lows, closes, 14)}
-                    break
-
-            inv = None
-            if tf_ref and locked.signal_type in ("BUY", "SELL"):
-                inv = check_invalidation(
-                    current_price=last.price,
-                    signal_direction=locked.signal_type,
-                    entry_price=last.price,
-                    stop_loss=None,
-                    support=tf_ref["sr"]["support"],
-                    resistance=tf_ref["sr"]["resistance"],
-                    ema20=tf_ref["ema20"], ema50=tf_ref["ema50"],
-                    rsi14=tf_ref["rsi14"],
-                    macd_histogram=tf_ref["macd_h"],
-                    atr=tf_ref["atr"],
-                )
-                if inv and inv.invalidated:
-                    signal_lock.invalidate_on_reversal("SELL" if locked.signal_type == "BUY" else "BUY")
-
-            result = MTFResult(
-                price=last.price, timestamp=last.timestamp, symbol=symbol,
-                signal=locked.signal_type, signal_label=locked.signal_label,
-                confidence=locked.confidence, advice=locked.advice, why=locked.why,
-                signal_locked=True,
-                signal_remaining=locked.remaining_seconds,
-                signal_remaining_label=locked.remaining_label,
-                tick_count=signal_lock.tick_count,
-                invalidation=inv,
-            )
-            # Si le signal vient d'être invalidé tick par tick → on affiche NEUTRAL
-            if inv and inv.invalidated:
-                result.signal       = "NEUTRAL"
-                result.signal_label = f"Signal invalidé — {inv.reason}"
-                result.confidence   = 0
-                result.advice       = "⛔ Signal invalidé"
-                result.why          = inv.reason
-                result.stake = {
-                    "amount": 0.0,
-                    "pct_of_capital": 0.0,
-                    "reason": f"Signal invalidé : {inv.reason}",
-                    "enter_now": False,
-                }
-            else:
-                result.stake = recommended_stake(
-                    base_amount=base_amount, signal_type=locked.signal_type,
-                    confidence=locked.confidence, regime="normal", mtf_alignment=3,
-                )
-            # FVG toujours calculés même pendant le verrou (pour l'affichage graphique)
-            closes_m15_lock = candle_store.get_closes(900)
-            highs_m15_lock  = candle_store.get_highs(900)
-            lows_m15_lock   = candle_store.get_lows(900)
-            if len(closes_m15_lock) >= 3:
-                tf_m15_lock = result.timeframes.get("15min")
-                atr_lock = None
-                if tf_ref:
-                    atr_lock = tf_ref.get("atr")
-                result.fvgs = detect_fvg(
-                    highs=highs_m15_lock, lows=lows_m15_lock, closes=closes_m15_lock,
-                    current_price=last.price, atr_val=atr_lock,
-                    max_fvg=6, lookback=60,
-                )
-                if locked.signal_type in ("BUY", "SELL"):
-                    fvg_dir = "bullish" if locked.signal_type == "BUY" else "bearish"
-                    result.nearest_fvg_entry = nearest_fvg(result.fvgs, last.price, fvg_dir)
-            return result
-
-    # ── Analyse complète (nouvelle bougie ou premier calcul) ──
-    result = MTFResult(
-        price=last.price, timestamp=last.timestamp,
-        symbol=symbol, tick_count=signal_lock.tick_count,
-    )
-
+def _read_market(result: MTFResult, price: float) -> None:
+    """Contexte M15, analyse de chaque timeframe, votes et régime global."""
     # ÉTAPE 1 : Contexte marché (sur M15)
     closes_m15 = candle_store.get_closes(900)
     highs_m15  = candle_store.get_highs(900)
     lows_m15   = candle_store.get_lows(900)
-    opens_m15  = candle_store.get_opens(900)
     if len(closes_m15) >= 10:
         e20_ctx = ema(closes_m15, 20)
         e50_ctx = ema(closes_m15, 50)
@@ -500,7 +390,7 @@ def analyze(symbol: str = "R_50", base_amount: float = 100.0) -> Optional[MTFRes
         result.context = compute_market_context(
             closes=closes_m15, highs=highs_m15, lows=lows_m15,
             ema20=e20_ctx, ema50=e50_ctx,
-            atr_val=atr_ctx, price=last.price,
+            atr_val=atr_ctx, price=price,
         )
 
     # ÉTAPE 2 : Analyse par timeframe
@@ -510,7 +400,7 @@ def analyze(symbol: str = "R_50", base_amount: float = 100.0) -> Optional[MTFRes
             result.timeframes[tf.label] = tf
 
     if not result.timeframes:
-        return result
+        return
 
     votes = [tf.direction for tf in result.timeframes.values()]
     result.mtf_bull    = votes.count(1)
@@ -521,6 +411,151 @@ def analyze(symbol: str = "R_50", base_amount: float = 100.0) -> Optional[MTFRes
                 key=lambda tf: REGIME_PRIORITY.get(tf.regime, 0))
     result.global_regime       = worst.regime
     result.global_regime_label = worst.regime_label
+
+
+def _add_pending_orders(result: MTFResult, asset: Asset, price: float) -> None:
+    """Prix cibles d'attente, avec leur TP / SL « si l'analyse confirme »."""
+    ref = result.timeframes.get("15min") or result.timeframes.get("5min")
+    highs_15 = candle_store.get_highs(900)
+    lows_15  = candle_store.get_lows(900)
+    sh = max(highs_15[-30:]) if len(highs_15) >= 10 else None
+    sl = min(lows_15[-30:])  if len(lows_15)  >= 10 else None
+    pend_dir = 1 if result.mtf_bull > result.mtf_bear else (-1 if result.mtf_bear > result.mtf_bull else 0)
+    result.pending_orders = compute_pending_orders(
+        current_price=price, direction=pend_dir,
+        ema20=ref.ema20 if ref else None, ema50=ref.ema50 if ref else None,
+        rsi14=ref.rsi14 if ref else None,
+        macd_line=ref.macd_line if ref else None,
+        bb_lower=ref.bb_lower if ref else None,
+        bb_upper=ref.bb_upper if ref else None,
+        bb_middle=ref.bb_middle if ref else None,
+        support=ref.support if ref else None,
+        resistance=ref.resistance if ref else None,
+        swing_high=sh, swing_low=sl,
+        atr=ref.atr_val if ref else None,
+        current_confidence=result.confidence,
+        min_confidence=get_strategy_config().min_score,
+        proximity_atr=get_strategy_config().proximity_atr,
+    )
+    # TP / SL « si l'analyse confirme » : même règle qu'une vraie position
+    # (ATR M5, régime du marché, confiance estimée du niveau)
+    tf_pos = result.timeframes.get("5min") or result.timeframes.get("15min")
+    atr_pos = tf_pos.atr_val if tf_pos else None
+    for po in result.pending_orders:
+        tp, sl, _, _, rr = compute_tp_sl(
+            asset, po.target_price, po.direction, atr_pos,
+            po.estimated_confidence, result.global_regime,
+            get_strategy_config().min_rr,
+        )
+        po.set_exit_plan(tp, sl, rr, asset.family)
+
+
+def _invalidation(result: MTFResult, stop_loss: Optional[float], sl_only: bool = False) -> InvalidationResult:
+    """Conditions d'invalidation du signal sur M15 (M5 à défaut)."""
+    tf = result.timeframes.get("15min") or result.timeframes.get("5min")
+    if sl_only:
+        tf = None
+    return check_invalidation(
+        current_price=result.price, signal_direction=result.signal,
+        entry_price=result.position.entry_price if result.position else result.price,
+        stop_loss=stop_loss,
+        support=tf.support if tf else None, resistance=tf.resistance if tf else None,
+        ema20=tf.ema20 if tf else None, ema50=tf.ema50 if tf else None,
+        rsi14=tf.rsi14 if tf else None, macd_histogram=tf.macd_histogram if tf else None,
+        atr=tf.atr_val if tf else None,
+    )
+
+
+def _locked_result(locked: LockedSignal, last: Tick, asset: Asset, base_amount: float) -> MTFResult:
+    """
+    Signal verrouillé : la décision et son plan (entrée, TP, SL, mise) restent figés,
+    le prix, les timeframes et les FVG continuent de vivre.
+    """
+    result = replace(
+        locked.snapshot, price=last.price, timestamp=last.timestamp,
+        signal_locked=True, signal_remaining=locked.remaining_seconds,
+        signal_remaining_label=locked.remaining_label, tick_count=signal_lock.tick_count,
+        timeframes={}, pending_orders=[], fvgs=[], nearest_fvg_entry=None,
+    )
+    _read_market(result, last.price)
+
+    # Capital modifié pendant le verrou → même plan, nouvelle mise
+    if base_amount != locked.base_amount and locked.plan:
+        result.stake = recommended_stake(
+            base_amount=base_amount, signal_type=result.signal,
+            confidence=locked.plan["confidence"], regime=locked.plan["regime"],
+            mtf_alignment=result.mtf_alignment,
+        )
+        result.position = compute_position(
+            asset=asset, base_amount=base_amount, stake_per_trade=result.stake["amount"], **locked.plan,
+        )
+
+    pos = result.position
+    result.invalidation = _invalidation(result, pos.stop_loss if pos else None, locked.sl_only)
+    tp_hit = pos is not None and (
+        last.price >= pos.take_profit if result.signal == "BUY" else last.price <= pos.take_profit)
+    if result.invalidation.invalidated or tp_hit:
+        if tp_hit:
+            reason, label, advice = f"TP {pos.take_profit:.4f} atteint", "Objectif atteint", "🎯 Objectif atteint"
+        else:
+            reason = result.invalidation.reason
+            label, advice = f"Signal invalidé — {reason}", "⛔ Signal invalidé"
+        signal_lock.release()
+        result.signal, result.signal_label = "NEUTRAL", label
+        result.confidence, result.advice, result.why = 0, advice, reason
+        result.position, result.confirmation_ok = None, False
+        result.signal_locked, result.signal_remaining, result.signal_remaining_label = False, 0, ""
+        result.stake = {"amount": 0.0, "pct_of_capital": 0.0, "reason": reason, "enter_now": False}
+
+    if result.signal == "NEUTRAL" or result.confidence < get_strategy_config().min_score:
+        _add_pending_orders(result, asset, last.price)
+
+    closes = candle_store.get_closes(900)
+    if len(closes) >= 3:
+        tf_m15 = result.timeframes.get("15min")
+        result.fvgs = detect_fvg(
+            highs=candle_store.get_highs(900), lows=candle_store.get_lows(900), closes=closes,
+            current_price=last.price, atr_val=tf_m15.atr_val if tf_m15 else None,
+            max_fvg=6, lookback=60,
+        )
+        if result.signal in ("BUY", "SELL"):
+            result.nearest_fvg_entry = nearest_fvg(
+                result.fvgs, last.price, "bullish" if result.signal == "BUY" else "bearish")
+    return result
+
+
+def analyze(symbol: str = "R_50", base_amount: float = 100.0) -> Optional[MTFResult]:
+    last = tick_store.last
+    if not last:
+        return None
+
+    signal_lock.increment_tick()
+    asset = get_asset(symbol)
+
+    # Verrou basé sur M15 (cohérent avec l'analyse qui tourne sur M15)
+    candle_m15 = candle_store.last_candle(900)
+    current_candle_epoch = candle_m15.timestamp if candle_m15 else 0
+
+    # ── Signal verrouillé encore valide ? ──
+    if not signal_lock.should_recalculate(current_candle_epoch):
+        locked = signal_lock.current
+        if locked and locked.snapshot:
+            return _locked_result(locked, last, asset, base_amount)
+
+    # ── Analyse complète (nouvelle bougie ou premier calcul) ──
+    result = MTFResult(
+        price=last.price, timestamp=last.timestamp,
+        symbol=symbol, tick_count=signal_lock.tick_count,
+    )
+
+    # ÉTAPES 1 et 2 : contexte M15 et analyse par timeframe
+    _read_market(result, last.price)
+    if not result.timeframes:
+        return result
+    closes_m15 = candle_store.get_closes(900)
+    highs_m15  = candle_store.get_highs(900)
+    lows_m15   = candle_store.get_lows(900)
+    opens_m15  = candle_store.get_opens(900)
 
     # ── GARDE 1 : Volatilité extrême → aucune entrée possible ──
     # On coupe ici pour ne pas calculer inutilement les étapes suivantes.
@@ -758,56 +793,25 @@ def analyze(symbol: str = "R_50", base_amount: float = 100.0) -> Optional[MTFRes
         and result.stake.get("enter_now", False)
     )
 
+    plan: dict = {}
     if signal_actionnable:
         ref_tf = result.timeframes.get("5min") or result.timeframes.get("15min")
         atr_ref = ref_tf.atr_val if ref_tf else None
         stake_amount = result.stake.get("amount", 0.0)
         if stake_amount > 0:
-            result.position = compute_position(
-                asset=asset, entry_price=last.price, direction=result.signal,
-                atr_value=atr_ref, base_amount=base_amount,
-                stake_per_trade=stake_amount, confidence=result.confidence,
-                regime=result.global_regime,
+            plan = dict(
+                entry_price=last.price, direction=result.signal, atr_value=atr_ref,
+                confidence=result.confidence, regime=result.global_regime,
                 min_rr=get_strategy_config().min_rr,
+            )
+            result.position = compute_position(
+                asset=asset, base_amount=base_amount, stake_per_trade=stake_amount, **plan,
             )
 
     # ── Pending orders (signal faible) ──
     # Seuil = score minimum réglé dans les Paramètres (stratégies)
-    min_score = get_strategy_config().min_score
-    if result.signal in ("NEUTRAL", "WAIT") or result.confidence < min_score:
-        ref = result.timeframes.get("15min") or result.timeframes.get("5min")
-        highs_15 = candle_store.get_highs(900)
-        lows_15  = candle_store.get_lows(900)
-        sh = max(highs_15[-30:]) if len(highs_15) >= 10 else None
-        sl = min(lows_15[-30:])  if len(lows_15)  >= 10 else None
-        pend_dir = 1 if result.mtf_bull > result.mtf_bear else (-1 if result.mtf_bear > result.mtf_bull else 0)
-        result.pending_orders = compute_pending_orders(
-            current_price=last.price, direction=pend_dir,
-            ema20=ref.ema20 if ref else None, ema50=ref.ema50 if ref else None,
-            rsi14=ref.rsi14 if ref else None,
-            macd_line=ref.macd_line if ref else None,
-            bb_lower=ref.bb_lower if ref else None,
-            bb_upper=ref.bb_upper if ref else None,
-            bb_middle=ref.bb_middle if ref else None,
-            support=ref.support if ref else None,
-            resistance=ref.resistance if ref else None,
-            swing_high=sh, swing_low=sl,
-            atr=ref.atr_val if ref else None,
-            current_confidence=result.confidence,
-            min_confidence=min_score,
-            proximity_atr=get_strategy_config().proximity_atr,
-        )
-        # TP / SL « si l'analyse confirme » : même règle qu'une vraie position
-        # (ATR M5, régime du marché, confiance estimée du niveau)
-        tf_pos = result.timeframes.get("5min") or result.timeframes.get("15min")
-        atr_pos = tf_pos.atr_val if tf_pos else None
-        for po in result.pending_orders:
-            tp, sl, _, _, rr = compute_tp_sl(
-                asset, po.target_price, po.direction, atr_pos,
-                po.estimated_confidence, result.global_regime,
-                get_strategy_config().min_rr,
-            )
-            po.set_exit_plan(tp, sl, rr, asset.family)
+    if result.signal in ("NEUTRAL", "WAIT") or result.confidence < get_strategy_config().min_score:
+        _add_pending_orders(result, asset, last.price)
 
     # ── FVG globaux (sur M15 — meilleur compromis signal/bruit) ──
     if len(closes_m15) >= 3:
@@ -855,6 +859,8 @@ def analyze(symbol: str = "R_50", base_amount: float = 100.0) -> Optional[MTFRes
             signal_type=result.signal, signal_label=result.signal_label,
             confidence=result.confidence, advice=result.advice, why=result.why,
             candle_epoch=current_candle_epoch, duration=lock_dur,
+            snapshot=result, plan=plan, base_amount=base_amount,
+            sl_only=_invalidation(result, None).invalidated,
         )
         result.signal_locked = False
         result.signal_remaining = lock_dur

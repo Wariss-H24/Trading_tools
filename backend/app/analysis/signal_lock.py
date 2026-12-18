@@ -17,7 +17,7 @@ Durée de validité par timeframe de référence :
 import time
 import logging
 from dataclasses import dataclass, field
-from typing import Optional
+from typing import Any, Optional
 
 logger = logging.getLogger(__name__)
 
@@ -38,6 +38,13 @@ class LockedSignal:
     valid_until: float    # timestamp epoch (locked_at + LOCK_DURATION)
     candle_epoch: int     # epoch de la bougie M5 qui a déclenché ce signal
     tick_count_at_lock: int  # nb de ticks au moment du verrou
+    # Analyse complète au moment du signal (TP/SL, stratégies…), réaffichée pendant le verrou
+    snapshot: Optional[Any] = None
+    # Arguments de compute_position(), pour recalculer la mise si le capital change
+    plan: dict = field(default_factory=dict)
+    base_amount: float = 0.0
+    # Conditions d'invalidation déjà vraies à l'émission : seul le SL peut alors invalider
+    sl_only: bool = False
 
     @property
     def is_valid(self) -> bool:
@@ -124,8 +131,9 @@ class SignalLockManager:
         why: str,
         candle_epoch: int,
         duration: int = LOCK_DURATION_SECONDS,
+        **details,
     ):
-        """Verrouille un signal pour `duration` secondes."""
+        """Verrouille un signal pour `duration` secondes. `details` : snapshot, plan, base_amount, sl_only."""
         # Ne pas verrouiller les signaux neutres — attendre un vrai signal
         if signal_type in ("NEUTRAL", "WAIT"):
             self._locked = None
@@ -142,6 +150,7 @@ class SignalLockManager:
             valid_until=now + duration,
             candle_epoch=candle_epoch,
             tick_count_at_lock=self._tick_count,
+            **details,
         )
         self._last_candle_epoch = candle_epoch
 
@@ -173,6 +182,10 @@ class SignalLockManager:
                     f"— verrou invalidé"
                 )
                 self._locked = None
+
+    def release(self) -> None:
+        """Libère le verrou (signal invalidé ou objectif atteint)."""
+        self._locked = None
 
     @property
     def current(self) -> Optional[LockedSignal]:
